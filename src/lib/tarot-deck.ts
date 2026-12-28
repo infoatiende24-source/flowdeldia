@@ -790,7 +790,7 @@ const MAJOR_TRENDS = [
 ] as const;
 export type Arcano = {id:number;numeral:string;name:string;symbol:string;keyword:string;meaning:string;question:string;trend:string};
 export const ARCANA: Arcano[] = [...MAJOR_ARCANA.map((card,index)=>({...card,trend:MAJOR_TRENDS[index]})),...MINOR_ARCANA];
-export type TarotMode = "random" | "conscious";
+export type TarotMode = "random" | "conscious" | "physical";
 export type TarotCount = 1 | 2 | 3;
 export const TAROT_THEMES = [
   { id: "general", name: "Claridad personal", cue: "Observa qué necesitas comprender de ti y de tus circunstancias.", action: "Escribe un hecho, una posibilidad y algo que sí depende de ti." },
@@ -840,7 +840,7 @@ export function positionDetails(count: TarotCount, index: number) {
 }
 
 export function reflectionText(ids: readonly number[], count: TarotCount, mode: TarotMode, theme: TarotTheme, intention: string): string {
-  const title = mode === "random" ? "Tirada aleatoria de tarot simbólico" : "Elección consciente de tarot simbólico";
+  const title = mode === "random" ? "Tirada aleatoria de tarot simbólico" : mode === "physical" ? "Tirada física registrada por mí · lectura al derecho" : "Elección consciente de tarot simbólico";
   const detail = themeDetails(theme);
   const context = intention.trim();
   const valid = [...new Set(ids)].map(id => ARCANA.find(card => card.id === id)).filter((card): card is Arcano => Boolean(card)).slice(0, count);
@@ -873,4 +873,11 @@ export function integratedReading(ids: readonly number[], theme: TarotTheme) {
     therapeutic: "Desde el autoconocimiento, sin diagnóstico ni juicio, "+first.question+" "+(cards.length>1?last.question+" ":"")+detail.action,
     reflection: "Si dejaras de buscar una garantía sobre el futuro, ¿qué elección consciente podrías hacer hoy a partir de lo que la lectura te ha hecho observar?"
   };
+}
+
+/** Transfer only the user's actual ordered cards to the conversation. */
+export function tarotReadingQuestion(ids: readonly number[], count: TarotCount, mode: TarotMode, theme: TarotTheme, intention: string): string {
+  const valid = [...new Set(ids)].map(id=>ARCANA.find(c=>c.id===id)).filter((c):c is Arcano=>!!c).slice(0,count);
+  const source = mode === "random" ? "azar en la aplicación" : mode === "physical" ? "tirada física que he registrado, al derecho" : "elección consciente";
+  return "Mi lectura simbólica ("+source+"): "+valid.map((card,index)=>positionDetails(count,index).label+": "+card.name).join("; ")+". Tema: "+themeDetails(theme).name+(intention.trim()?". Pregunta: "+intention.trim().slice(0,200):"")+". Integra las tres miradas en una lectura, sin certezas. Conserva estas cartas y su orden; no hagas una tirada distinta.";
 }

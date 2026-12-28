@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { ARCANA, TAROT_THEMES, drawArcana, selectArcano, themeDetails, positionDetails, reflectionText, integratedReading, type Arcano, type TarotMode, type TarotCount, type TarotTheme } from "@/lib/tarot-deck";
+import { ARCANA, TAROT_THEMES, drawArcana, selectArcano, themeDetails, positionDetails, reflectionText, integratedReading, tarotReadingQuestion, type Arcano, type TarotMode, type TarotCount, type TarotTheme } from "@/lib/tarot-deck";
 import { aprendizImage } from "@/lib/tarot-aprendiz-images";
 import "./tarot-panel.css";
 
@@ -73,7 +73,7 @@ export default function TarotPanel({ onReflect, onAsk }: TarotPanelProps) {
   }
   function confirmSelection() {
     if (!reading || reading.phase !== "choose" || reading.cards.length !== reading.count) return;
-    setReading({ ...reading, phase: "reveal", revealed: 0 });
+    setReading({ ...reading, phase: "reveal", revealed: reading.mode==="physical"?reading.count:0 });
     moveFocus();
   }
   function revealNext() {
@@ -131,6 +131,10 @@ export default function TarotPanel({ onReflect, onAsk }: TarotPanelProps) {
               <input type="radio" name={modeName} checked={setup.mode === "conscious"} onChange={() => setSetup(old => ({ ...old, mode: "conscious" }))}/>
               <span><strong>Elección consciente</strong><small>Escoges el arcano por su nombre e ilustración. Aquí no interviene el azar.</small></span>
             </label>
+            <label className="tp-choice">
+              <input type="radio" name={modeName} checked={setup.mode === "physical"} onChange={() => setSetup(old => ({ ...old, mode: "physical" }))}/>
+              <span><strong>Ya he sacado mis cartas</strong><small>Registra las cartas de tu baraja física en el mismo orden. No se realizará otra tirada; de momento se interpretan al derecho.</small></span>
+            </label>
           </fieldset>
           <fieldset className="tp-choices">
             <legend>¿Cuántas cartas?</legend>
@@ -139,7 +143,7 @@ export default function TarotPanel({ onReflect, onAsk }: TarotPanelProps) {
             <label className="tp-choice"><input type="radio" name={countName} checked={setup.count === 3} onChange={() => setSetup(old => ({ ...old, count: 3 }))}/><span><strong>Tres cartas</strong><small>Situación · Aprendizaje · Dirección.</small></span></label>
           </fieldset>
           <div className="tp-context"><strong>{theme.name}</strong><p>{theme.cue}</p></div>
-          <button type="button" className="tp-primary" onClick={prepare}>{setup.mode === "random" ? "Barajar y preparar mi lectura" : "Elegir mis arcanos"} <span aria-hidden="true">→</span></button>
+          <button type="button" className="tp-primary" onClick={prepare}>{setup.mode === "random" ? "Barajar y preparar mi lectura" : setup.mode==="physical" ? "Registrar mis cartas físicas" : "Elegir mis arcanos"} <span aria-hidden="true">→</span></button>
         </div>
       )}
 
@@ -147,7 +151,7 @@ export default function TarotPanel({ onReflect, onAsk }: TarotPanelProps) {
         <div className="tp-surface">
           <div className="tp-reading-header">
             <div className="tp-badges">
-              <span>{reading.mode === "random" ? "Selección aleatoria" : "Selección consciente"}</span><span>{reading.count === 1 ? "1 arcano" : reading.count+" arcanos"}</span><span>{theme.name}</span>
+              <span>{reading.mode === "random" ? "Selección aleatoria" : reading.mode==="physical" ? "Tirada física registrada" : "Selección consciente"}</span><span>{reading.count === 1 ? "1 arcano" : reading.count+" arcanos"}</span><span>{theme.name}</span>
             </div>
             <button type="button" className="tp-secondary" onClick={restart}>Empezar nueva lectura</button>
           </div>
@@ -155,8 +159,8 @@ export default function TarotPanel({ onReflect, onAsk }: TarotPanelProps) {
 
           {reading.phase === "choose" && (
             <>
-              <h3 ref={headingRef} tabIndex={-1}>Escoge {reading.count === 1 ? "un arcano" : reading.count+" arcanos"}</h3>
-              <p>El orden en que los selecciones determina su posición. Puedes desmarcar una carta antes de confirmar.</p>
+              <h3 ref={headingRef} tabIndex={-1}>{reading.mode==="physical"?"Registra":"Escoge"} {reading.count === 1 ? "un arcano" : reading.count+" arcanos"}</h3>
+              <p>{reading.mode==="physical"?"Selecciona las cartas exactamente en el orden en que salieron de tu baraja física. La aplicación no barajará ni elegirá otras.":"El orden en que los selecciones determina su posición. Puedes desmarcar una carta antes de confirmar."}</p>
               <p className="tp-counter" role="status">{reading.cards.length} de {reading.count} seleccionados.</p>
               <div className="tp-filter"><label className="tp-field"><span>Familia de cartas</span><select value={family} onChange={e=>setFamily(e.target.value)}><option value="all">Todos los arcanos</option><option value="major">Arcanos mayores</option>{["Bastos","Copas","Espadas","Oros"].map(suit=><option key={suit} value={suit}>{suit}</option>)}</select></label><label className="tp-field"><span>Buscar por nombre</span><input value={cardSearch} onChange={e=>setCardSearch(e.target.value)} placeholder="Ej. El Mago, de Copas"/></label></div>
               {reading.cards.length>0&&<p className="tp-fine">Seleccionadas: {reading.cards.map(id=>ARCANA[id].name).join(" · ")}</p>}
@@ -176,8 +180,8 @@ export default function TarotPanel({ onReflect, onAsk }: TarotPanelProps) {
 
           {reading.phase === "reveal" && (
             <>
-              <h3 ref={headingRef} tabIndex={-1}>Revela {reading.count === 1 ? "tu arcano" : "tus arcanos, uno a uno"}</h3>
-              <p>{reading.mode === "random" ? "Las cartas ya se han seleccionado al azar, sin repetir. No cambiaremos la tirada al revelarlas." : "Estas son las cartas que has decidido conscientemente explorar."}</p>
+              <h3 ref={headingRef} tabIndex={-1}>{reading.mode==="physical"?"Tus cartas físicas": "Revela "+(reading.count === 1 ? "tu arcano" : "tus arcanos, uno a uno")}</h3>
+              <p>{reading.mode === "random" ? "Las cartas ya se han seleccionado al azar, sin repetir. No cambiaremos la tirada al revelarlas." : reading.mode==="physical"?"Estas son exactamente las cartas físicas que has registrado, en su orden original.":"Estas son las cartas que has decidido conscientemente explorar."}</p>
               <div className={"tp-spread" + (reading.count === 1 ? " tp-spread-single" : reading.count===2?" tp-spread-double":"")}>
                 {reading.cards.map((id, index) => {
                   const card = ARCANA.find(item => item.id === id);
@@ -207,7 +211,7 @@ export default function TarotPanel({ onReflect, onAsk }: TarotPanelProps) {
                   <div className="tp-reading-block"><h4>03 · Integración y autocuidado</h4><p>{interpretation.therapeutic}</p></div>
                   <p><strong>Tu pregunta final:</strong> {interpretation.reflection}</p>
                   {onReflect && <button type="button" className="tp-primary" onClick={sendToReflection}>Llevar a mi reflexión <span aria-hidden="true">→</span></button>}
-                  {onAsk && <button type="button" className="tp-secondary" onClick={()=>onAsk("Mi lectura simbólica ("+(reading.mode==="random"?"azar":"elección consciente")+"): "+reading.cards.map((id,i)=>positionDetails(reading.count,i).label+": "+(ARCANA.find(c=>c.id===id)?.name||"")).join("; ")+". Tema: "+theme.name+(reading.intention?". Pregunta: "+reading.intention.slice(0,200):"")+". Integra las tres miradas en una lectura, sin certezas.")}>Personalizar esta lectura con mi acompañante →</button>}
+                  {onAsk && <button type="button" className="tp-secondary" onClick={()=>onAsk(tarotReadingQuestion(reading.cards,reading.count,reading.mode,reading.theme,reading.intention))}>Personalizar esta lectura con mi acompañante →</button>}
                   <p className="tp-fine">Si decides llevarla a tu diario, podrás revisar el texto antes de guardarlo.</p>
                   {notice && <p role="status" className="tp-notice">{notice}</p>}
                 </div>

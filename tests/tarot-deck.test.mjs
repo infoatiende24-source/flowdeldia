@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ARCANA, drawArcana, selectArcano, TAROT_THEMES, themeDetails, positionDetails, reflectionText, integratedReading } from "../src/lib/tarot-deck.ts";
+import { ARCANA, drawArcana, selectArcano, TAROT_THEMES, themeDetails, positionDetails, reflectionText, integratedReading, tarotReadingQuestion } from "../src/lib/tarot-deck.ts";
+import { APRENDIZ_IMAGES } from "../src/lib/tarot-aprendiz-images.ts";
 
 test("78 arcanos completos, distintos y con preguntas propias", () => {
   assert.equal(ARCANA.length, 78);
@@ -63,4 +64,33 @@ test("lectura integral incluye tendencias, evolución y autocuidado con las cart
   assert.ok(integratedReading([77],"relationships").essential.length>20);
   assert.equal(integratedReading([],"general"),null);
   assert.match(positionDetails(2,1).label,/Tendencia posible/);
+});
+
+test("cada uno de los 78 IDs es alcanzable de forma determinista como primera carta de la tirada",()=>{
+  assert.equal(APRENDIZ_IMAGES.length,78);
+  assert.equal(new Set(APRENDIZ_IMAGES).size,78);
+  const reached=new Set();
+  for(let target=0;target<78;target++){
+    let i=77;
+    const ids=drawArcana(3,()=>i--===target?0:0.999999);
+    assert.equal(ids[0],target);
+    assert.equal(new Set(ids).size,3);
+    reached.add(ids[0]);
+    assert.match(APRENDIZ_IMAGES[target],new RegExp("tarot-aprendiz/"+String(target).padStart(2,"0")+"-"));
+  }
+  assert.equal(reached.size,78);
+  assert.equal([...reached].filter(id=>id>=22).length,56);
+});
+test("la tirada física mantiene sus tres cartas en orden tanto en diario como en pregunta de IA",()=>{
+  const names=["Dos de Bastos","Ocho de Oros","La Templanza"];
+  const ids=names.map(name=>ARCANA.find(c=>c.name===name).id);
+  const question="Quiero probar un taller, pero dudo entre seguir dándole vueltas o invitar a un grupo pequeño.";
+  const selected=ids.reduce((acc,id)=>selectArcano(acc,id,3),[]);
+  assert.deepEqual(selected,ids);
+  for(const text of [reflectionText(selected,3,"physical","work",question),tarotReadingQuestion(selected,3,"physical","work",question)]){
+    assert.match(text,/tirada física/i);
+    assert.ok(text.indexOf(names[0])<text.indexOf(names[1])&&text.indexOf(names[1])<text.indexOf(names[2]));
+    assert.ok(text.includes(question));
+  }
+  assert.match(tarotReadingQuestion(selected,3,"physical","work",question),/no hagas una tirada distinta/);
 });
