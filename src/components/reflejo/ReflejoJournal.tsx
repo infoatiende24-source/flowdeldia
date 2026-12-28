@@ -268,7 +268,7 @@ export default function ReflejoJournal({ brandName = "El Reflejo", dateLabel, in
 
         <div className="mt-8 border-t border-white/10 pt-5">
           <h3 className="font-semibold">Tú decides qué conservar.</h3>
-          <p className="mt-2 text-sm leading-relaxed text-stone-400">Nada de lo que escribas aquí se envía al servidor ni se guarda de forma automática. Si eliges guardar, queda en el almacenamiento local de este navegador y perfil, sin cifrado propio. Evita información íntima o sensible en dispositivos compartidos. Borrar los datos del navegador, usar otro dispositivo o navegar en modo privado puede hacer que pierdas las reflexiones. Puedes exportarlas cuando quieras.</p>
+          <p className="mt-2 text-sm leading-relaxed text-stone-400">Nada de lo que escribas aquí se guarda ni se envía automáticamente. En la guía de IA opcional, solo se comparten los extractos de reflexiones guardadas que tú selecciones, revises y autorices expresamente. Si eliges guardar, queda en el almacenamiento local de este navegador y perfil, sin cifrado propio. Evita información íntima o sensible en dispositivos compartidos. Borrar los datos del navegador, usar otro dispositivo o navegar en modo privado puede hacer que pierdas las reflexiones. Puedes exportarlas cuando quieras.</p>
           <label className="mt-4 flex cursor-pointer items-start gap-3 text-sm leading-relaxed text-stone-200">
             <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-amber-500" checked={consent} onChange={e => setConsent(e.target.checked)} />
             <span>Quiero guardar esta reflexión voluntariamente en este navegador y entiendo las limitaciones del almacenamiento local.</span>
