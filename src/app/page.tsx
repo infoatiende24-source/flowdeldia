@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import ReactMarkdown from "react-markdown";
 import { ArrowRight, BookOpen, CalendarDays, Check, ChevronRight, Compass, Feather, Info, Moon, Settings2, ShieldCheck, Sparkles, X } from "lucide-react";
 import ReflejoJournal from "@/components/reflejo/ReflejoJournal";
 import AstrologyPanel from "@/components/pilot/AstrologyPanel";
@@ -93,6 +94,8 @@ export default function HomePage() {
   const [loadError, setLoadError] = useState("");
   const [retry, setRetry] = useState(0);
   const [messages, setMessages] = useState<OracleMessage[]>([]);
+  const latestAnswerRef = useRef<HTMLDivElement>(null);
+  const lastScrolledAnswer = useRef("");
   const [question, setQuestion] = useState("");
   const [questionStyle,setQuestionStyle]=useState<"astrology"|"tarot"|null>(null);
   const [answerLoading, setAnswerLoading] = useState(false);
@@ -307,10 +310,18 @@ export default function HomePage() {
     ...(enabled("oracle")?["oraculo" as const]:[])
   ];
   const activeView=workspaceViews.includes(workspaceView)?workspaceView:workspaceViews[0];
+  const sendBlockedReason = answerLoading ? "" : !question.trim() ? "Escribe primero tu pregunta." : oracleMode==="ai"&&!capabilities?.aiAvailable ? "La IA no está disponible en este momento." : oracleMode==="ai"&&capabilities?.pilotCodeRequired&&!pilotCode.trim() ? "Introduce el código privado de acceso." : oracleMode==="local"&&!localSupported ? "Este navegador no dispone de WebGPU." : oracleMode!=="guided"&&!aiConsent ? "Marca la autorización de esta consulta para activar el botón." : "";
+  useEffect(()=>{
+    const last=messages.at(-1);
+    if(activeView!=="oraculo"||last?.role!=="guide"||lastScrolledAnswer.current===last.id)return;
+    const node=latestAnswerRef.current;
+    if(!node)return;
+    lastScrolledAnswer.current=last.id;
+    node.focus({preventScroll:true});
+    node.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
+  },[messages,activeView]);
 
-
-  async function askGuide(e?: FormEvent) {
-    e?.preventDefault();
+  async function askGuide() {
     const text = question.trim();
     if (!text || answerLoading) return;
     const useAI = oracleMode === "ai" || oracleMode === "local";
@@ -551,9 +562,9 @@ export default function HomePage() {
             <div className="pilot-between"><h3>¿Qué quieres explorar?</h3><button className="pilot-ghost" onClick={clearOracle}>Limpiar conversación</button></div>
             <p className="pilot-fine">Conversación temporal: no se guarda en tu diario ni se recupera al recargar la página. Limpiar oculta la sesión local, pero no revoca peticiones ya enviadas.</p>
             <div className="pilot-suggestions">{[profile.question,"¿Qué pequeño paso puedo dar hoy?","¿Cómo puedo afrontar una conversación con calma?"].map(q=><button key={q} type="button" className="pilot-chip" disabled={answerLoading} onClick={()=>{setQuestion(q);setAiConsent(false);}}>{q}</button>)}</div>
-            {messages.length > 0 && <div className="pilot-chat" aria-live="polite">{messages.map(m=><div className={`pilot-message ${m.role==="user"?"pilot-message-user":""}`} key={m.id}><small>{m.role==="user"?"TU PREGUNTA":m.mode==="local"?"IA GENERATIVA LOCAL · SIN API":m.mode==="ai"?"ORIENTACIÓN IA GENERATIVA":"GUÍA SIMBÓLICA AUTOMÁTICA · SIN IA"}</small>{m.model && <small>Modelo: {m.model}</small>}<p>{m.content}</p>{m.disclaimer && <p className="pilot-fine">{m.disclaimer}</p>}{m.role==="guide" && enabled("reflection") && <button className="pilot-text-btn" onClick={()=>reflectOn("¿Qué me sugiere esta orientación y qué elegiría por mí mismo?")}>Explorar en El Reflejo <ArrowRight size={14}/></button>}</div>)}</div>}
+            {messages.length > 0 && <div className="pilot-chat" aria-live="polite">{messages.map((m,i)=><div className={`pilot-message ${m.role==="user"?"pilot-message-user":""}`} key={m.id} tabIndex={m.role==="guide"?-1:undefined} ref={m.role==="guide"&&i===messages.length-1?latestAnswerRef:undefined}><small>{m.role==="user"?"TU PREGUNTA":m.mode==="local"?"IA GENERATIVA LOCAL · SIN API":m.mode==="ai"?"ORIENTACIÓN IA GENERATIVA":"GUÍA SIMBÓLICA AUTOMÁTICA · SIN IA"}</small>{m.model && <small>Modelo: {m.model}</small>}<div className="pilot-message-reading">{m.role==="guide"?<ReactMarkdown skipHtml allowedElements={["p","strong","em","ul","ol","li","blockquote","h1","h2","h3","h4","h5","h6","hr","code","br","pre"]} unwrapDisallowed>{m.content}</ReactMarkdown>:<p>{m.content}</p>}</div>{m.disclaimer && <p className="pilot-fine">{m.disclaimer}</p>}{m.role==="guide" && enabled("reflection") && <button className="pilot-text-btn" onClick={()=>reflectOn("¿Qué me sugiere esta orientación y qué elegiría por mí mismo?")}>Explorar en El Reflejo <ArrowRight size={14}/></button>}</div>)}</div>}
             {oracleError && <p role="alert" className="pilot-error">{oracleError}</p>}
-            <form onSubmit={askGuide} className="pilot-oracle-form">
+            <div className="pilot-oracle-form" role="group" aria-label="Preparar mi consulta">
               <fieldset className="pilot-oracle-mode" disabled={answerLoading}>
                 <legend className="pilot-label">¿Cómo quieres explorar?</legend>
                 <label className="pilot-oracle-choice"><input type="radio" name="oracle-mode" value="guided" checked={oracleMode==="guided"} onChange={()=>selectOracleMode("guided")}/><span><b>Guía inmediata (sin IA generativa)</b><small>Orientación simbólica que funciona en cualquier dispositivo. No necesitas descargar nada.</small></span></label>
@@ -572,7 +583,7 @@ export default function HomePage() {
                 </> : <p className="pilot-fine"><ShieldCheck size={15}/> IA a través de {capabilities?.provider||"el proveedor configurado"}. Usa solo ejemplos no sensibles, sin datos de terceras personas. El proveedor procesa las consultas fuera de tu dispositivo (Groq: Estados Unidos); puede conservar datos para seguridad si no está habilitada la retención cero. No se envía el diario sin elegir reflexiones.</p>}
                 {oracleMode==="ai"&&capabilities?.model && <p className="pilot-fine">Modelo configurado: {capabilities.model} (sujeto a disponibilidad).</p>}
                 {oracleMode==="ai"&&!capabilities?.aiAvailable && <div className="pilot-ai-unavailable"><p>{capabilityError ? "No se pudo comprobar si la IA está disponible." : capabilities ? "La IA no está disponible en este momento. Puedes seguir utilizando la guía automática." : "Comprobando disponibilidad de IA…"}</p><button className="pilot-ghost" type="button" disabled={!capabilities && !capabilityError} onClick={()=>setCapabilityRetry(n=>n+1)}>Volver a comprobar</button></div>}
-                {oracleMode==="ai"&&capabilities?.pilotCodeRequired && <div><label className="pilot-label" htmlFor="pilot-code">Código de acceso al piloto</label><input id="pilot-code" className="pilot-input" type="password" autoComplete="off" spellCheck={false} value={pilotCode} maxLength={200} onChange={e=>{setPilotCode(e.target.value);setAiConsent(false);}} placeholder="Código de acceso"/><p className="pilot-fine">Se conserva solo en esta conversación mientras la página está abierta; no se guarda en tu navegador.</p></div>}
+                {oracleMode==="ai"&&capabilities?.pilotCodeRequired && <div><label className="pilot-label" htmlFor="pilot-code">Código de acceso al piloto</label><input id="pilot-code" className="pilot-input pilot-code-input" type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} inputMode="text" aria-describedby="pilot-code-help" value={pilotCode} maxLength={200} onChange={e=>{setPilotCode(e.target.value);setAiConsent(false);}} placeholder="Código de acceso"/><p className="pilot-fine" id="pilot-code-help">Es un código de prueba, no una contraseña de Google. Se conserva solo mientras esta página está abierta; no se guarda en tu navegador.</p></div>}
                 {messages.length > 0 && <div className="pilot-ai-panel">
                   <label className="pilot-oracle-choice"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked);setAiConsent(false);}}/><span><b>Incluir los últimos mensajes de esta sesión</b><small>Hasta 6 mensajes, con 1000 caracteres por mensaje. Pueden contener detalles ya compartidos con la IA de reflexiones anteriores.</small></span></label>
                   {includeHistory && <details className="pilot-share-preview"><summary>Ver exactamente los mensajes que se enviarían</summary>{messages.slice(-6).map(m=><p key={m.id}><b>{m.role==="user"?"Tú":"Guía"}:</b> {m.content.slice(0,1000)}</p>)}</details>}
@@ -595,8 +606,9 @@ export default function HomePage() {
                 </div>}
                 <label className="pilot-oracle-choice pilot-consent"><input type="checkbox" checked={aiConsent} onChange={e=>setAiConsent(e.target.checked)}/><span>{oracleMode==="local"?"Autorizo usar mi pregunta y solo los mensajes y extractos seleccionados en el modelo local de mi navegador. Entiendo que se pueden descargar archivos del modelo y que la autorización no se guarda.":"Autorizo el envío de mi pregunta y únicamente los mensajes y extractos que he escogido para esta consulta mediante el proveedor indicado y el modelo generativo. Entiendo que esta autorización no se guarda ni se aplica a la siguiente consulta."}</span></label>
               </fieldset> : <p className="pilot-fine"><ShieldCheck size={15}/> Al enviar, solo la pregunta y preferencias de contexto lunar pasan al servidor de esta demo para generar una guía; no se guarda en tu diario ni se comparte con una IA externa. No escribas datos sensibles.</p>}
-              <button className="pilot-primary" type="submit" disabled={!question.trim()||answerLoading||(oracleMode==="ai"&&(!capabilities?.aiAvailable||!aiConsent||(capabilities.pilotCodeRequired&&!pilotCode.trim())))||(oracleMode==="local"&&(!localSupported||!aiConsent))}>{answerLoading?"Preparando orientación…":oracleMode==="local"?"Explorar con IA local gratuita":oracleMode==="ai"?"Enviar consulta autorizada a IA":"Explorar mi pregunta"} <ArrowRight size={16}/></button>
-            </form>
+              <p className="pilot-send-status" role="status" aria-live="polite">{answerLoading?"Consulta en curso. La respuesta aparecerá automáticamente.":messages.length>0&&!question.trim()?"Tu respuesta está arriba. Puedes hacer otra pregunta.":sendBlockedReason || "Todo listo. Pulsa el botón para enviar."}</p>
+              <button className="pilot-primary" type="button" onClick={()=>void askGuide()} disabled={answerLoading||!!sendBlockedReason}>{answerLoading?"Preparando orientación…":oracleMode==="local"?"Explorar con IA local gratuita":oracleMode==="ai"?"Enviar consulta autorizada a IA":"Explorar mi pregunta"} <ArrowRight size={16}/></button>
+            </div>
           </Card>
         </section>}
 
