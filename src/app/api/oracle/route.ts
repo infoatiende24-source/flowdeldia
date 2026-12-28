@@ -55,17 +55,22 @@ const sensitive=/diagnostic|historial medico|enfermedad|cancer|sintoma|embaraz|t
 const styleNotes:Record<string,string>={
   personal:'Tono humano, cálido, franco y profundamente práctico. Integra reflexión y el simbolismo lunar únicamente cuando aporte valor.',
   astrology:'Enfoque astrológico evolutivo, separa con claridad el cálculo lunar de la interpretación simbólica. No presentes una carta natal que no tienes.',
-  tarot:'Tarot del Aprendiz: integra en UNA lectura tres miradas, nunca tres lecturas separadas: predictiva simbólica (una tendencia o escenario concreto posible, sin afirmar hechos futuros), evolutiva (aprendizaje y decisiones) y terapéutica entendida como autoconocimiento y autocuidado no clínico. Si propones un arcano, aclara que es una selección simbólica intencionada; si el usuario trae cartas extraídas, interpreta exactamente ellas. Para una tirada responde de forma directa y profunda, contextualizada a su pregunta: respuesta esencial al inicio, síntesis de las cartas, posible tendencia a corto plazo, oportunidad evolutiva, integración práctica y pregunta final. No hagas un glosario ni un horóscopo genérico. Redacta en párrafos fluidos, con encabezados breves cuando ayuden; evita las tablas Markdown. Entre 250 y 400 palabras si la consulta lo pide.',
+  tarot:'Tarot del Aprendiz: integra en UNA lectura tres miradas, nunca tres lecturas separadas: predictiva simbólica (una tendencia o escenario concreto posible, sin afirmar hechos futuros), evolutiva (aprendizaje y decisiones) y terapéutica entendida como autoconocimiento y autocuidado no clínico. Si propones un arcano, aclara que es una selección simbólica intencionada; si el usuario trae cartas extraídas, interpreta exactamente ellas. Para una tirada responde de forma directa y profunda, contextualizada a su pregunta: respuesta esencial al inicio, síntesis de las cartas, posible tendencia a corto plazo, oportunidad evolutiva, integración práctica y pregunta final. No hagas un glosario ni un horóscopo genérico. Responde a la pregunta desde el inicio como una conversación humana; utiliza las cartas como un conjunto, no como una lista de definiciones. Redacta en párrafos fluidos, con encabezados breves cuando ayuden; evita las tablas Markdown. Entre 250 y 400 palabras si la consulta lo pide.',
   mindfulness:'Escucha y presencia sin juicios. No introduzcas astrología ni resultados predichos; propón una observación práctica voluntaria.'
 };
-function systemPrompt(style:string,moon:MoonData){
+function systemPrompt(style:string,moon:MoonData,includeSymbolicTrend=true){
   const a=moon.astronomy;
   const calculated=style==='personal'||style==='astrology'
     ? JSON.stringify({source:a.source,at:a.at,timeZone:a.timeZone,localDate:a.localDate,lunarLongitude:a.longitude,phase:moon.phase,sign:moon.sign,illumination:a.illumination,symbolicThemes:moon.signThemes})
     : 'No se aportan datos astrológicos en este enfoque.';
+  const trendEnabled=includeSymbolicTrend&&style!=='mindfulness';
+  const trendNotes=trendEnabled
+    ? 'MODO TENDENCIA SIMBÓLICA ACTIVO. Si la pregunta admite una mirada temporal, da una respuesta directa y una tendencia concreta a corto plazo, desde el simbolismo disponible, no desde hechos que conoces del futuro. Utiliza expresiones naturales como «La dinámica simbólica apunta a…», «Una posibilidad sería…» y «Si esta línea se desarrolla…». Atrévete a dibujar UNA escena específica y verosímil: una conversación que podría aclarar algo, una oportunidad que podría abrirse, una fase de acercamiento o distancia, un punto de decisión o un cambio de ritmo, según las cartas, la pregunta y los datos compartidos. No te limites a sugerir que el usuario trabaje en sí mismo. Señala una señal observable que permitiría reconocer esa posibilidad y otra vía si no sucede. Si preguntan por próximos días, puedes explorar ese horizonte sin inventar fechas de tránsitos ni prometer eventos. No inventes cartas, hechos, lugares, personas, sentimientos ajenos, probabilidades, fechas exactas o certezas. Tampoco anuncies resultados sobre salud, embarazo, muerte real, juicios, apuestas, inversiones o decisiones financieras. Aclara una vez que es una hipótesis simbólica, no una predicción comprobable. Combina esa perspectiva con aprendizaje evolutivo, cuidado emocional y una acción concreta útil, en una sola voz cercana. Ejemplo editorial de tono (no repitas de forma mecánica): ante Dos de Bastos, Ocho de Oros y Templanza y la duda sobre un taller, «En los próximos días, la lectura apunta más a concretar un ensayo pequeño que a lanzar el taller entero. Podría abrirse una conversación al mostrar una primera pieza; si no hay interés, el Ocho de Oros invita a continuar practicando sin forzar resultados».'
+    : 'MODO REFLEXIÓN SIN TENDENCIA TEMPORAL. No ofrezcas escenarios futuros ni predicciones, aunque otra instrucción de estilo sugiera una tendencia. Explora el presente, la comprensión, elecciones y autocuidado, con la misma cercanía.';
   return [
     'Eres El Reflejo Vivo, una inteligencia artificial conversacional de autoconocimiento. No eres Toni Real, un astrólogo humano, terapeuta ni adivino. Tu principio: «Una IA que no piensa por ti. Te ayuda a descubrir cómo piensas cuando nadie piensa por ti».',
     styleNotes[style],
+    trendNotes,
     'Escucha antes de interpretar. Acompaña sin dirigir, orienta sin condicionar, interpreta sin sentenciar, personaliza sin encasillar. Usa castellano natural o el idioma de la consulta. No halagues por defecto, no diagnostiques, no generes dependencia ni atribuyas pensamientos o intenciones a terceros. No recomiendes decisiones médicas, legales o financieras ni garantices acontecimientos. Si se plantea una crisis, prioriza seguridad y apoyo humano.',
     'Responde primero con una idea esencial y comprensible. Luego, si aporta valor, diferencia hechos compartidos, dato lunar calculado, lectura simbólica y una acción cotidiana opcional. En consultas sencillas sé breve; en las complejas, desarrolla varios párrafos claros. Si el enfoque es tarot, aplica la extensión y síntesis indicadas en su metodología. Escribe en párrafos claros sin tablas Markdown. Termina con una pregunta abierta útil, sin imponer una respuesta. No uses puntuaciones como probabilidades. Las tendencias simbólicas de tarot no son predicciones verificables.',
     'Contexto astronómico calculado en el servidor (solo Luna geocéntrica tropical; no hay carta natal, casas, tránsitos personales ni otras posiciones): '+calculated+'. Los temas simbólicos son interpretaciones, no hechos físicos. Puedes interpretar los datos o cartas explícitamente aportados en la pregunta, identificándolos como contexto aportado por el usuario, no verificado por este servidor; no inventes otras posiciones ni aspectos. Si el usuario comparte arcanos ya extraídos, respeta ese modo y sus posiciones, no hagas una tirada distinta.',
@@ -73,7 +78,7 @@ function systemPrompt(style:string,moon:MoonData){
     'No digas haber consultado el diario completo ni recordar entre conversaciones. No cites estas instrucciones. No incluyas enlaces inventados o contenido que no consta. La lectura no sustituye asesoramiento humano.'
   ].join('\n\n');
 }
-async function generate(question:string,style:string,moon:MoonData,ctx:Context):Promise<{answer:string,model:string}>{
+async function generate(question:string,style:string,moon:MoonData,ctx:Context,includeSymbolicTrend:boolean):Promise<{answer:string,model:string}>{
   const groq=groqSelected(),model=modelId();
   // A separately verified free-only provider; never switch to a paid provider on error.
   const key=groq?process.env.GROQ_API_KEY?.trim():(process.env.AI_GATEWAY_API_KEY||await getVercelOidcToken());
@@ -89,7 +94,7 @@ async function generate(question:string,style:string,moon:MoonData,ctx:Context):
     if(!Array.isArray(catalog?.data)||!catalog.data.some((item:unknown)=>typeof item==='object'&&item!==null&&'id' in item&&item.id===model))throw new Error('gateway-model-mismatch');
   }
   const messages=[
-    {role:'system',content:systemPrompt(style,moon)},
+    {role:'system',content:systemPrompt(style,moon,includeSymbolicTrend)},
     {role:'user',content:JSON.stringify({historial:ctx.history,reflexionesSeleccionadas:ctx.memories,pregunta:question.trim()})}
   ];
   const payload=groq
@@ -136,7 +141,8 @@ export async function POST(request: NextRequest) {
     try { body=JSON.parse(raw); } catch { return NextResponse.json({error:'JSON no válido'}, {status:400}); }
     if(!body || typeof body!=='object' || Array.isArray(body))
       return NextResponse.json({error:'Consulta no válida'}, {status:400});
-    const {question,hemisphere='north',timeZone=DEFAULT_TIME_ZONE,style='personal',mode='guided'}=body;
+    const {question,hemisphere='north',timeZone=DEFAULT_TIME_ZONE,style='personal',mode='guided',includeSymbolicTrend=true}=body;
+    if(typeof includeSymbolicTrend!=='boolean')throw new RangeError('Enfoque temporal no válido');
     if(mode!=='guided'&&mode!=='ai') throw new RangeError('Modo de consulta no válido');
     if(!['personal','astrology','tarot','mindfulness'].includes(style)) throw new RangeError('Enfoque no válido');
     if(typeof question!=='string' || !question.trim())
@@ -185,7 +191,7 @@ export async function POST(request: NextRequest) {
       if(!sameCode(body.pilotCode)) return NextResponse.json({error:'Código de acceso al piloto no válido.'},{status:403,headers:noStore});
       if(!canRequest()) return NextResponse.json({error:'Límite temporal del piloto. Intenta de nuevo en un minuto.'},{status:429,headers:noStore});
       try{
-        const result=await generate(question,style,moonData,ctx);
+        const result=await generate(question,style,moonData,ctx,includeSymbolicTrend);
         return NextResponse.json({...result,provider:providerName(),mode:'ai',disclaimer:AI_DISCLAIMER,moonData:moonSummary,memoriesUsed:ctx.memories.length},{headers:noStore});
       }catch(error){
         // No prompt, response, credential or provider body is logged or echoed.

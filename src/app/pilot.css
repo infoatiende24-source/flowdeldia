@@ -107,3 +107,5 @@
 .pilot-invite-row,.pilot-submit-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .pilot-invite-row .pilot-input{flex:1;min-width:170px}.pilot-code-ready{display:inline-flex;align-items:center;gap:8px;color:#eddaa0;font-weight:600;font-size:13px}
 .pilot-submit-row .pilot-primary{margin-top:0}.pilot-result-heading{padding-top:22px;margin-top:8px;border-top:1px solid color-mix(in srgb,var(--pilot-accent) 30%,transparent)}
+
+.pilot-trend-choice{border:1px solid color-mix(in srgb,var(--pilot-accent) 32%,transparent);border-radius:11px;padding:12px;background:#ffffff03}

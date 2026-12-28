@@ -111,6 +111,7 @@ export default function HomePage() {
   const localModel = useRef(LOCAL_MODEL_F16);
   const [capabilityRetry, setCapabilityRetry] = useState(0);
   const [aiConsent, setAiConsent] = useState(false);
+  const [includeSymbolicTrend,setIncludeSymbolicTrend]=useState(true);
   const [pilotCode, setPilotCode] = useState("");
   const [pilotCodePrepared,setPilotCodePrepared]=useState(false);
   const [includeHistory, setIncludeHistory] = useState(false);
@@ -168,7 +169,7 @@ export default function HomePage() {
     const caution=localSafety(text,history,memories);
     if(caution)return {answer:caution,mode:"guided" as const,disclaimer:"Orientación de seguridad automática, sin IA."};
     if(!localSupported)throw new Error("Tu navegador o dispositivo no dispone de WebGPU compatible. Puedes usar la guía automática.");
-    const messages=localMessages(text,style,moon,history,memories);
+    const messages=localMessages(text,style,moon,history,memories,includeSymbolicTrend);
     if(!localEngine.current){
       const gpu=(navigator as unknown as {gpu:{requestAdapter:()=>Promise<{features:{has:(name:string)=>boolean}}|null>}}).gpu;
       const adapter=await gpu.requestAdapter();
@@ -363,7 +364,7 @@ export default function HomePage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
-        body: JSON.stringify({ question: text, hemisphere, timeZone: dateTimeZone, style: questionStyle??(profile.id === "tarot" ? "tarot" : profile.id === "mindfulness" || !enabled("lunar") ? "mindfulness" : profile.id), mode: useAI ? "ai" : "guided", ...(useAI ? { consent:true, ...(pilotCode.trim() ? {pilotCode:pilotCode.trim()} : {}), ...(selectedHistory?.length ? {history:selectedHistory} : {}), ...(memories?.length ? {memories} : {}) } : {}) }),
+        body: JSON.stringify({ question: text, hemisphere, timeZone: dateTimeZone, style: questionStyle??(profile.id === "tarot" ? "tarot" : profile.id === "mindfulness" || !enabled("lunar") ? "mindfulness" : profile.id), mode: useAI ? "ai" : "guided", ...(useAI ? { includeSymbolicTrend, consent:true, ...(pilotCode.trim() ? {pilotCode:pilotCode.trim()} : {}), ...(selectedHistory?.length ? {history:selectedHistory} : {}), ...(memories?.length ? {memories} : {}) } : {}) }),
       });
       const data = await res.json();
       if (!res.ok || typeof data.answer !== "string" || (data.mode !== "guided" && data.mode !== "ai")) {
@@ -593,6 +594,7 @@ export default function HomePage() {
                   <label className="pilot-oracle-choice"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked);setAiConsent(false);}}/><span><b>Incluir los últimos mensajes de esta sesión</b><small>Hasta 6 mensajes, con 1000 caracteres por mensaje. Pueden contener detalles ya compartidos con la IA de reflexiones anteriores.</small></span></label>
                   {includeHistory && <details className="pilot-share-preview"><summary>Ver exactamente los mensajes que se enviarían</summary>{messages.slice(-6).map(m=><p key={m.id}><b>{m.role==="user"?"Tú":"Guía"}:</b> {m.content.slice(0,1000)}</p>)}</details>}
                 </div>}
+                {(profile.id!=="mindfulness"||questionStyle!==null)&&<label className="pilot-oracle-choice pilot-trend-choice"><input type="checkbox" checked={includeSymbolicTrend} onChange={e=>{setIncludeSymbolicTrend(e.target.checked);setAiConsent(false);}}/><span><b>Incluir una tendencia simbólica a corto plazo</b><small>La lectura explora una dirección o situación que podría desarrollarse en los próximos días, además de la mirada evolutiva y de autocuidado. No anuncia hechos seguros.</small></span></label>}
                 {enabled("reflection") && <div className="pilot-ai-panel">
                   <h4>Reflexiones de mi diario (opcional)</h4>
                   <p className="pilot-fine">Elige hasta 3 reflexiones de este perfil. Puedes revisar y editar el extracto de cada una antes de compartirlo. El texto enviado se limita a 1200 caracteres; tu diario no se modifica.</p>

@@ -157,7 +157,7 @@ test('Groq free pilot requires explicit free tier confirmation and no fallback b
         assert.equal(options.method,'GET');assert.equal(options.body,undefined);
         return new Response(JSON.stringify({data:[{id:'openai/gpt-oss-20b'}]}),{status:200});
       }
-      assert.equal(url,'https://api.groq.com/openai/v1/chat/completions');const b=JSON.parse(options.body);assert.equal(b.model,'openai/gpt-oss-20b');assert.equal(b.include_reasoning,false);
+      assert.equal(url,'https://api.groq.com/openai/v1/chat/completions');const b=JSON.parse(options.body);assert.equal(b.model,'openai/gpt-oss-20b');assert.equal(b.include_reasoning,false);assert.match(b.messages[0].content,/MODO TENDENCIA SIMBÓLICA ACTIVO/);
       assert.equal(JSON.parse(b.messages[1].content).pregunta,'¿Qué deseo explorar?');assert.ok(!options.body.includes('only-fictional-test-code'));
       return new Response(JSON.stringify({model:b.model,choices:[{message:{content:'Respuesta simulada del transporte.'},finish_reason:'stop'}]}),{status:200,headers:{'content-type':'application/json'}});
     };
