@@ -158,5 +158,9 @@ test('Groq free pilot requires explicit free tier confirmation and no fallback b
     };
     const r=await POST(request({question:'¿Qué deseo explorar?',mode:'ai',consent:true,pilotCode:'only-fictional-test-code'}));
     assert.equal(r.status,200);const data=await r.json();assert.equal(data.mode,'ai');assert.equal(data.provider,'GroqCloud');assert.equal(n,1);
+    globalThis.fetch=async()=>new Response(JSON.stringify({error:{message:'FAKE_SECRET_DO_NOT_ECHO'}}),{status:401});
+    const rejected=await POST(request({question:'Prueba ficticia',mode:'ai',consent:true,pilotCode:'only-fictional-test-code'}));
+    assert.equal(rejected.status,503);const safe=await rejected.json();assert.match(safe.error,/autenticarse/);assert.doesNotMatch(safe.error,/FAKE_SECRET/);
+
   }finally{globalThis.fetch=oldFetch;for(const k of keys){if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k]}}
 });

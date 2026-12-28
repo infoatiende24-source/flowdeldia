@@ -76,14 +76,14 @@ function systemPrompt(style:string,moon:MoonData){
 async function generate(question:string,style:string,moon:MoonData,ctx:Context):Promise<{answer:string,model:string}>{
   const groq=groqSelected(),model=modelId();
   // A separately verified free-only provider; never switch to a paid provider on error.
-  const key=groq?process.env.GROQ_API_KEY:(process.env.AI_GATEWAY_API_KEY||await getVercelOidcToken());
+  const key=groq?process.env.GROQ_API_KEY?.trim():(process.env.AI_GATEWAY_API_KEY||await getVercelOidcToken());
   if(!key)throw new Error('gateway-unavailable');
   const messages=[
     {role:'system',content:systemPrompt(style,moon)},
     {role:'user',content:JSON.stringify({historial:ctx.history,reflexionesSeleccionadas:ctx.memories,pregunta:question.trim()})}
   ];
   const payload=groq
-    ? {model,messages,stream:false,temperature:0.6,max_completion_tokens:1500,reasoning_effort:'low',include_reasoning:false}
+    ? {model,messages,stream:false,temperature:0.6,max_completion_tokens:2400,reasoning_effort:'low',include_reasoning:false}
     : {model,messages,stream:false,temperature:0.65,max_tokens:850,reasoning_effort:'none',providerOptions:{gateway:{disallowPromptTraining:true}}};
   const response=await fetch(groq?'https://api.groq.com/openai/v1/chat/completions':'https://ai-gateway.vercel.sh/v1/chat/completions',{
     method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
@@ -93,8 +93,9 @@ async function generate(question:string,style:string,moon:MoonData,ctx:Context):
   const data=await response.json();
   const choice=data?.choices?.[0];
   const answer=choice?.message?.content;
-  if(typeof answer!=='string'||!answer.trim()||answer.length>10000||choice?.finish_reason!=='stop'||typeof data.model!=='string'||data.model!==model)
-    throw new Error('gateway-incomplete');
+  if(choice?.finish_reason==='length')throw new Error('gateway-length');
+  if(typeof answer!=='string'||!answer.trim()||answer.length>10000||choice?.finish_reason!=='stop') throw new Error('gateway-incomplete');
+  if(typeof data.model!=='string'||data.model!==model)throw new Error('gateway-model-mismatch');
   return {answer:answer.trim(),model:data.model};
 }
 
@@ -178,8 +179,20 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({...result,provider:providerName(),mode:'ai',disclaimer:AI_DISCLAIMER,moonData:moonSummary,memoriesUsed:ctx.memories.length},{headers:noStore});
       }catch(error){
         // No prompt, response, credential or provider body is logged or echoed.
-        const reason=error instanceof Error&&/^gateway-\d{3}$/.test(error.message)?error.message:'gateway-unavailable';
-        const message=reason==='gateway-402'||reason==='gateway-403'
+        const reason=error instanceof Error&&/^gateway-(?:\d{3}|length|incomplete|model-mismatch)$/.test(error.message)?error.message:'gateway-unavailable';
+        // Fixed allowlisted diagnostic only: no user text, provider response, credentials or reason traces.
+        console.warn('[oracle]',providerName(),reason);
+        const message=reason==='gateway-401'
+          ?'La IA no ha podido autenticarse con la clave configurada. Revisa que la clave de Groq esté activa, completa y se haya copiado correctamente.'
+          :reason==='gateway-400'
+          ?'La IA ha rechazado el formato de la consulta. Revisaremos la configuración del modelo.'
+          :reason==='gateway-404'
+          ?'La IA no encuentra el modelo configurado. No se realizará un cargo nuevo.'
+          :reason==='gateway-length'
+          ?'La IA alcanzó el límite de extensión antes de completar la lectura. Puedes probar una pregunta más concreta.'
+          :reason==='gateway-model-mismatch'
+          ?'La IA devolvió un modelo distinto del previsto. No se mostrará una respuesta sin verificar.'
+          :reason==='gateway-402'||reason==='gateway-403'
           ?'La IA no está disponible con los créditos o permisos actuales. No se realizará un cargo nuevo desde esta aplicación.'
           :reason==='gateway-429'?'Se ha alcanzado el límite de uso de IA. Puedes intentarlo más tarde.'
           :'La IA no ha completado una respuesta. Puedes volver a intentarlo o usar la guía local.';
