@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { ArrowRight, BookOpen, CalendarDays, Check, ChevronRight, Compass, Feather, Info, Moon, Settings2, ShieldCheck, Sparkles, X } from "lucide-react";
 import ReflejoJournal from "@/components/reflejo/ReflejoJournal";
+import { DIMENSIONS, journalStorageKey, parseJournal, type JournalEntry } from "@/lib/reflejo-journal";
 import "./pilot.css";
 
 type Hemisphere = "north" | "south";
@@ -31,7 +32,15 @@ interface MoonData {
   astronomy?: Astronomy; symbolic?: boolean; symbolicDisclaimer?: string;
 }
 interface WeeklyDay extends MoonData { dayShort: string; isToday: boolean }
-interface OracleMessage { id: string; role: "user" | "guide"; content: string; mode?: string }
+interface OracleMessage { id: string; role: "user" | "guide"; content: string; mode?: "ai" | "guided"; disclaimer?: string; model?: string }
+interface OracleCapabilities { aiAvailable: boolean; pilotCodeRequired: boolean; model?: string }
+interface SelectedMemory { date: string; text: string; id: string; updatedAt: string }
+function memoryExcerpt(entry: JournalEntry): string {
+  return [entry.situation, ...DIMENSIONS.filter(d => entry.answers[d.key].trim()).map(d => d.name + ": " + entry.answers[d.key])].filter(Boolean).join("\n").slice(0,1200);
+}
+function displayMemoryDate(date: string): string {
+  return new Date(date).toLocaleDateString("es-ES", {dateStyle:"long"});
+}
 interface Profile {
   id: ProfileId; label: string; name: string; description: string; accent: string;
   modules: ModuleId[]; voice: string; question: string;
@@ -90,6 +99,16 @@ export default function HomePage() {
   const [question, setQuestion] = useState("");
   const [answerLoading, setAnswerLoading] = useState(false);
   const [oracleError, setOracleError] = useState("");
+  const [oracleMode, setOracleMode] = useState<"guided" | "ai">("guided");
+  const [capabilities, setCapabilities] = useState<OracleCapabilities | null>(null);
+  const [capabilityError, setCapabilityError] = useState(false);
+  const [capabilityRetry, setCapabilityRetry] = useState(0);
+  const [aiConsent, setAiConsent] = useState(false);
+  const [pilotCode, setPilotCode] = useState("");
+  const [includeHistory, setIncludeHistory] = useState(false);
+  const [memoryEntries, setMemoryEntries] = useState<JournalEntry[] | null>(null);
+  const [selectedMemories, setSelectedMemories] = useState<SelectedMemory[]>([]);
+  const [memoryError, setMemoryError] = useState("");
   const [selectedArcano, setSelectedArcano] = useState<(typeof ARCANOS)[number] | null>(null);
   const [reflectionPrompt, setReflectionPrompt] = useState("");
   const oracleAbort = useRef<AbortController | null>(null);
@@ -130,6 +149,52 @@ export default function HomePage() {
   }, [hemisphere, dateTimeZone, retry]);
 
   useEffect(() => () => oracleAbort.current?.abort(), []);
+  useEffect(() => {
+    const controller = new AbortController();
+    setCapabilityError(false);
+    async function readCapabilities() {
+      try {
+        const res = await fetch("/api/oracle", { cache: "no-store", signal: controller.signal });
+        const value = await res.json();
+        if (!res.ok || typeof value.aiAvailable !== "boolean" || typeof value.pilotCodeRequired !== "boolean") throw new Error("No disponible");
+        if (!controller.signal.aborted) setCapabilities(value);
+      } catch {
+        if (!controller.signal.aborted) { setCapabilities(null); setCapabilityError(true); }
+      }
+    }
+    void readCapabilities();
+    return () => controller.abort();
+  }, [capabilityRetry]);
+
+  function resetAIChoices() {
+    setAiConsent(false);
+    setPilotCode("");
+    setIncludeHistory(false);
+    setMemoryEntries(null);
+    setSelectedMemories([]);
+    setMemoryError("");
+  }
+
+  function selectOracleMode(mode: "guided" | "ai") {
+    if (answerLoading || mode === oracleMode) return;
+    setOracleMode(mode);
+    setOracleError("");
+    resetAIChoices();
+  }
+
+  function loadMemoryChoices() {
+    setMemoryError("");
+    try {
+      setMemoryEntries(parseJournal(window.localStorage.getItem(journalStorageKey(profile.id))));
+      setSelectedMemories([]);
+      setAiConsent(false);
+    } catch { setMemoryError("No se pudo acceder al diario local. No se ha compartido ningún dato."); }
+  }
+
+  function toggleMemory(entry: JournalEntry) {
+    setAiConsent(false);
+    setSelectedMemories(old => old.some(m => m.id === entry.id) ? old.filter(m => m.id !== entry.id) : old.length >= 3 ? old : [...old, {id:entry.id, date:entry.createdAt.slice(0,10), text:memoryExcerpt(entry), updatedAt:entry.updatedAt}]);
+  }
 
   const setPreset = (preset: Profile) => {
     if (preset.id === profile.id) return;
@@ -141,6 +206,8 @@ export default function HomePage() {
     setMessages([]);
     setQuestion("");
     setOracleError("");
+    setOracleMode("guided");
+    resetAIChoices();
     setSelectedArcano(null);
     setReflectionPrompt("");
     setProfile({ ...preset, modules: [...preset.modules] });
@@ -149,8 +216,10 @@ export default function HomePage() {
   const enabled = (moduleId: ModuleId) => profile.modules.includes(moduleId);
 
   function toggleModule(id: ModuleId) {
+    if (profile.modules.length === 1 && enabled(id)) return;
+    if (id === "oracle" && enabled("oracle")) { clearOracle(); setOracleMode("guided"); }
     if (id === "reflection" && enabled("reflection") && dirtyReflection.current && !window.confirm("Hay una reflexión sin guardar. ¿Descartarla al ocultar este módulo?")) return;
-    if (id === "reflection" && enabled("reflection")) dirtyReflection.current = false;
+    if (id === "reflection" && enabled("reflection")) { dirtyReflection.current = false; setSelectedMemories([]); setMemoryEntries(null); setAiConsent(false); }
     setProfile(old => {
       const active = old.modules.includes(id);
       // A prototype with no modules would be empty; retain at least one service.
@@ -167,27 +236,44 @@ export default function HomePage() {
     e?.preventDefault();
     const text = question.trim();
     if (!text || answerLoading) return;
+    const useAI = oracleMode === "ai";
+    if (useAI && (!capabilities?.aiAvailable || !aiConsent || (capabilities.pilotCodeRequired && !pilotCode.trim()))) return;
+    if (useAI && selectedMemories.length) {
+      try {
+        const latest = parseJournal(window.localStorage.getItem(journalStorageKey(profile.id)));
+        if (selectedMemories.some(m => !latest.some(e => e.id === m.id && e.updatedAt === m.updatedAt))) {
+          setMemoryError("Alguna reflexión seleccionada ha cambiado. Vuelve a abrir el diario y revisa los extractos antes de enviar.");
+          setAiConsent(false);
+          return;
+        }
+      } catch { setMemoryError("No se pudo verificar el diario local. No se ha enviado nada."); setAiConsent(false); return; }
+    }
+    const selectedHistory = useAI && includeHistory ? messages.slice(-6).map(m => ({role:m.role === "user" ? "user" : "assistant", content:m.content.slice(0,1000)})) : undefined;
+    const memories = useAI ? selectedMemories.filter(m => m.text.trim()).map(({date,text}) => ({date,text:text.slice(0,1200)})) : undefined;
     const myRequest = ++requestId.current;
     oracleAbort.current?.abort();
     const controller = new AbortController();
     oracleAbort.current = controller;
-    setMessages(old => [...old, { id: makeId(), role: "user", content: text }]);
-    setQuestion("");
     setOracleError("");
+    setAiConsent(false);
     setAnswerLoading(true);
     try {
       const res = await fetch("/api/oracle", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
-        body: JSON.stringify({ question: text, hemisphere, timeZone: dateTimeZone, style: profile.id === "tarot" ? "tarot" : profile.id === "mindfulness" || !enabled("lunar") ? "mindfulness" : profile.id, mode: "guided" }),
+        body: JSON.stringify({ question: text, hemisphere, timeZone: dateTimeZone, style: profile.id === "tarot" ? "tarot" : profile.id === "mindfulness" || !enabled("lunar") ? "mindfulness" : profile.id, mode: useAI ? "ai" : "guided", ...(useAI ? { consent:true, ...(pilotCode.trim() ? {pilotCode:pilotCode.trim()} : {}), ...(selectedHistory?.length ? {history:selectedHistory} : {}), ...(memories?.length ? {memories} : {}) } : {}) }),
       });
       const data = await res.json();
-      if (!res.ok || typeof data.answer !== "string") throw new Error("No disponible");
-      if (requestId.current === myRequest && !controller.signal.aborted) setMessages(old => [...old, { id: makeId(), role: "guide", content: data.answer, mode: data.mode }]);
-    } catch {
-      if (requestId.current === myRequest && !controller.signal.aborted) setOracleError("No se pudo preparar la orientación. Puedes intentarlo de nuevo, sin que esto tenga ningún significado astrológico.");
-    } finally { if (requestId.current === myRequest) setAnswerLoading(false); }
+      if (!res.ok || typeof data.answer !== "string" || (data.mode !== "guided" && data.mode !== "ai")) throw new Error(res.status === 401 || res.status === 403 ? "access" : "No disponible");
+      if (requestId.current === myRequest && !controller.signal.aborted) {
+        setMessages(old => [...old, { id:makeId(), role:"user", content:text }, { id: makeId(), role: "guide", content: data.answer, mode: data.mode, disclaimer: typeof data.disclaimer === "string" ? data.disclaimer : undefined, model: data.mode === "ai" && typeof data.model === "string" ? data.model : undefined }]);
+        setQuestion("");
+        if (useAI && data.mode !== "ai") setOracleError("La IA no ha respondido en esta petición. Se muestra una guía automática, no generativa.");
+      }
+    } catch (error) {
+      if (requestId.current === myRequest && !controller.signal.aborted) setOracleError(useAI ? (error instanceof Error && error.message === "access" ? "El código del piloto no es válido. No se ha generado una respuesta de IA." : "No se pudo completar la petición de IA. Tu pregunta sigue aquí; puedes intentar de nuevo o elegir la guía automática.") : "No se pudo preparar la orientación. Puedes intentarlo de nuevo, sin que esto tenga ningún significado astrológico.");
+    } finally { if (requestId.current === myRequest) { setAnswerLoading(false); if (useAI) resetAIChoices(); } }
   }
 
   function clearOracle() {
@@ -197,6 +283,7 @@ export default function HomePage() {
     setAnswerLoading(false);
     setOracleError("");
     setQuestion("");
+    resetAIChoices();
   }
 
   function reflectOn(text: string) {
@@ -239,7 +326,7 @@ export default function HomePage() {
             <div><p className="pilot-label">Voz y enfoque de la demo</p><p className="pilot-muted">{profile.voice}. Ejemplo orientativo; no imita una persona real ni supone IA personalizada.</p></div>
           </div>
           <div className="pilot-modules">{MODULES.map(m => <label key={m.id} className="pilot-module"><input type="checkbox" checked={enabled(m.id)} disabled={enabled(m.id) && profile.modules.length === 1} onChange={() => toggleModule(m.id)}/><span><b>{m.name}</b><small>{m.detail}</small></span></label>)}</div>
-          <p className="pilot-fine"><ShieldCheck size={15}/> El diario de cada perfil de prueba se separa en este navegador. No se comparten reflexiones con profesionales.</p>
+          <p className="pilot-fine"><ShieldCheck size={15}/> El diario de cada perfil de prueba se separa en este navegador. No se comparten reflexiones con profesionales. Solo tú puedes elegir extractos para una consulta opcional de IA.</p>
         </div>
       </section>}
 
@@ -254,7 +341,7 @@ export default function HomePage() {
               <p className="pilot-intro">{profile.id === "personal" ? "Un espacio para entender cómo vives, explorar lo que sientes y descubrir cómo evolucionas. La astrología simbólica, la reflexión y tu propia historia, conectadas en un mismo lugar." : "Una experiencia digital de autoconocimiento que acompaña sin dirigir y orienta sin condicionar."}</p>
               <div className="pilot-hero-actions"><button className="pilot-primary" onClick={() => scrollTo(firstModule)}>Comienza tu experiencia <ArrowRight size={18}/></button>{enabled("reflection") && <button className="pilot-ghost" onClick={() => scrollTo("historia")}><BookOpen size={17}/> Mi historia</button>}</div>
               <p className="pilot-fine"><ShieldCheck size={16}/> Tu historia es tuya. Tú decides qué guardar y qué borrar.</p>
-              <p className="pilot-pilot-note">Versión de prueba · guía automática sin IA generativa · no introduzcas datos sensibles.</p>
+              <p className="pilot-pilot-note">Versión de prueba · guía automática por defecto · IA opcional con consentimiento · no introduzcas datos sensibles.</p>
             </div>
             <div className="pilot-hero-visual pilot-mirror" aria-hidden="true">
               <div className="pilot-starfield"/>
@@ -305,7 +392,7 @@ export default function HomePage() {
             {enabled("lunar") && <a href="#hoy"><span><Moon size={23}/></span><div><b>Encuentra claridad para tu día</b><small>Explora tus ciclos lunares y utiliza su simbolismo para decidir qué merece tu atención.</small></div><ChevronRight size={17}/></a>}
             {enabled("reflection") && <a href="#reflejo"><span><Feather size={23}/></span><div><b>Conócete sin juzgarte</b><small>Observa emociones, decisiones y experiencias desde cinco dimensiones de tu vida.</small></div><ChevronRight size={17}/></a>}
             {enabled("reflection") && <a href="#historia"><span><BookOpen size={23}/></span><div><b>Conserva tu propia evolución</b><small>Guarda lo que quieras recordar. Vuelve a tus reflexiones y descubre cómo has cambiado.</small></div><ChevronRight size={17}/></a>}
-            {enabled("oracle") && <a href="#oraculo"><span><Compass size={23}/></span><div><b>Mira desde otra perspectiva</b><small>Plantea una inquietud y explórala con preguntas y orientación simbólica, sin respuestas impuestas.</small></div><ChevronRight size={17}/></a>}
+            {enabled("oracle") && <a href="#oraculo"><span><Compass size={23}/></span><div><b>Mira desde otra perspectiva</b><small>Plantea una inquietud y explórala con una guía automática o, si lo autorizas, una conversación asistida por IA.</small></div><ChevronRight size={17}/></a>}
             {enabled("tarot") && <a href="#tarot"><span><Sparkles size={23}/></span><div><b>Descubre el simbolismo del tarot</b><small>Explora arquetipos como un espejo de tu propia experiencia, no como una predicción.</small></div><ChevronRight size={17}/></a>}
           </div>
           {enabled("reflection") && <div className="pilot-history-promise"><div className="pilot-history-timeline" aria-hidden="true"><span><i/>HOY</span><span><i/>2027</span><span><i/>2028</span><span><i/>Y MÁS ALLÁ</span></div><p><strong>Tu vida no empieza de cero cada mañana.</strong> Con cada reflexión que decidas guardar, puedes construir una memoria de tu propio camino. En esta demo, el diario se conserva solo en este navegador; no hay una cuenta ni memoria de IA entre dispositivos.</p></div>}
@@ -351,12 +438,53 @@ export default function HomePage() {
           </div>
         </section>}
 
-        {enabled("oracle") && <section id="oraculo" className="pilot-shell pilot-section"><div className="pilot-section-heading"><div><p className="pilot-eyebrow"><Sparkles size={16}/> GUÍA SIMBÓLICA</p><h2>Una pregunta para abrir perspectiva</h2><p className="pilot-muted">Una orientación guiada de demostración, no una consulta humana ni una predicción. Esta versión no llama a un proveedor de IA.</p></div></div>
-          <Card><div className="pilot-between"><h3>¿Qué quieres explorar?</h3><button className="pilot-ghost" onClick={clearOracle}>Limpiar conversación</button></div>
-          <div className="pilot-suggestions">{[profile.question,"¿Qué pequeño paso puedo dar hoy?","¿Cómo puedo afrontar una conversación con calma?"].map(q=><button key={q} className="pilot-chip" onClick={()=>setQuestion(q)}>{q}</button>)}</div>
-          {messages.length > 0 && <div className="pilot-chat" aria-live="polite">{messages.map(m=><div className={`pilot-message ${m.role==="user"?"pilot-message-user":""}`} key={m.id}><small>{m.role==="user"?"TU PREGUNTA":m.mode==="ai"?"ORIENTACIÓN IA":"GUÍA SIMBÓLICA AUTOMÁTICA"}</small><p>{m.content}</p>{m.role==="guide" && enabled("reflection") && <button className="pilot-text-btn" onClick={()=>reflectOn("¿Qué me sugiere esta orientación y qué elegiría por mí mismo?")}>Explorar en El Reflejo <ArrowRight size={14}/></button>}</div>)}</div>}
-          {oracleError && <p role="alert" className="pilot-error">{oracleError}</p>}
-          <form onSubmit={askGuide} className="pilot-oracle-form"><label className="pilot-label" htmlFor="question">Escribe una pregunta breve</label><textarea className="pilot-input" rows={3} id="question" maxLength={500} value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Por ejemplo, ¿qué quiero cuidar en esta situación?"/><p className="pilot-fine"><ShieldCheck size={15}/> Al enviar, la pregunta pasa al servidor de esta demo para generar una guía; no se guarda en tu diario. No escribas datos de clientes, salud o intimidad.</p><button className="pilot-primary" type="submit" disabled={!question.trim()||answerLoading}>{answerLoading?"Preparando orientación…":"Explorar mi pregunta"} <ArrowRight size={16}/></button></form></Card>
+        {enabled("oracle") && <section id="oraculo" className="pilot-shell pilot-section">
+          <div className="pilot-section-heading"><div><p className="pilot-eyebrow"><Sparkles size={16}/> GUÍA SIMBÓLICA</p><h2>Una pregunta para abrir perspectiva</h2><p className="pilot-muted">Explora con la guía automática o, cuando lo decidas, conversa con una IA. No es una consulta profesional ni una predicción. Tu criterio sigue siendo tuyo.</p></div></div>
+          <Card>
+            <div className="pilot-between"><h3>¿Qué quieres explorar?</h3><button className="pilot-ghost" onClick={clearOracle}>Limpiar conversación</button></div>
+            <p className="pilot-fine">Conversación temporal: no se guarda en tu diario ni se recupera al recargar la página. Limpiar oculta la sesión local, pero no revoca peticiones ya enviadas.</p>
+            <div className="pilot-suggestions">{[profile.question,"¿Qué pequeño paso puedo dar hoy?","¿Cómo puedo afrontar una conversación con calma?"].map(q=><button key={q} type="button" className="pilot-chip" disabled={answerLoading} onClick={()=>{setQuestion(q);setAiConsent(false);}}>{q}</button>)}</div>
+            {messages.length > 0 && <div className="pilot-chat" aria-live="polite">{messages.map(m=><div className={`pilot-message ${m.role==="user"?"pilot-message-user":""}`} key={m.id}><small>{m.role==="user"?"TU PREGUNTA":m.mode==="ai"?"ORIENTACIÓN IA GENERATIVA":"GUÍA SIMBÓLICA AUTOMÁTICA · SIN IA"}</small>{m.model && <small>Modelo: {m.model}</small>}<p>{m.content}</p>{m.disclaimer && <p className="pilot-fine">{m.disclaimer}</p>}{m.role==="guide" && enabled("reflection") && <button className="pilot-text-btn" onClick={()=>reflectOn("¿Qué me sugiere esta orientación y qué elegiría por mí mismo?")}>Explorar en El Reflejo <ArrowRight size={14}/></button>}</div>)}</div>}
+            {oracleError && <p role="alert" className="pilot-error">{oracleError}</p>}
+            <form onSubmit={askGuide} className="pilot-oracle-form">
+              <fieldset className="pilot-oracle-mode" disabled={answerLoading}>
+                <legend className="pilot-label">¿Cómo quieres explorar?</legend>
+                <label className="pilot-oracle-choice"><input type="radio" name="oracle-mode" value="guided" checked={oracleMode==="guided"} onChange={()=>selectOracleMode("guided")}/><span><b>Guía automática (por defecto)</b><small>Preguntas simbólicas predefinidas, sin modelo generativo, historial ni reflexiones.</small></span></label>
+                <label className="pilot-oracle-choice"><input type="radio" name="oracle-mode" value="ai" checked={oracleMode==="ai"} onChange={()=>selectOracleMode("ai")}/><span><b>Conversación con IA (opcional)</b><small>Una respuesta generativa, solo si autorizas el envío de esta consulta.</small></span></label>
+              </fieldset>
+              <label className="pilot-label" htmlFor="question">Escribe una pregunta breve</label>
+              <textarea className="pilot-input" rows={3} id="question" maxLength={500} disabled={answerLoading} value={question} onChange={e=>{setQuestion(e.target.value); setAiConsent(false);}} placeholder="Por ejemplo, ¿qué quiero cuidar en esta situación?"/>
+              {oracleMode === "ai" ? <fieldset className="pilot-ai-controls" disabled={answerLoading}>
+                <legend className="pilot-label">Qué deseas compartir con la IA</legend>
+                <p className="pilot-fine"><ShieldCheck size={15}/> IA por Vercel AI Gateway (modelo Gemini de Google cuando esté disponible). Usa solo ejemplos no sensibles, sin datos de terceras personas. El proveedor puede conservar datos para seguridad. No se envía el diario sin elegir reflexiones.</p>
+                {capabilities?.model && <p className="pilot-fine">Modelo configurado: {capabilities.model} (sujeto a disponibilidad).</p>}
+                {!capabilities?.aiAvailable && <div className="pilot-ai-unavailable"><p>{capabilityError ? "No se pudo comprobar si la IA está disponible." : capabilities ? "La IA no está disponible en este momento. Puedes seguir utilizando la guía automática." : "Comprobando disponibilidad de IA…"}</p><button className="pilot-ghost" type="button" disabled={!capabilities && !capabilityError} onClick={()=>setCapabilityRetry(n=>n+1)}>Volver a comprobar</button></div>}
+                {capabilities?.pilotCodeRequired && <div><label className="pilot-label" htmlFor="pilot-code">Código de acceso al piloto</label><input id="pilot-code" className="pilot-input" type="password" autoComplete="off" spellCheck={false} value={pilotCode} maxLength={200} onChange={e=>{setPilotCode(e.target.value);setAiConsent(false);}} placeholder="Código de acceso"/><p className="pilot-fine">Se utiliza en esta petición; no se guarda.</p></div>}
+                {messages.length > 0 && <div className="pilot-ai-panel">
+                  <label className="pilot-oracle-choice"><input type="checkbox" checked={includeHistory} onChange={e=>{setIncludeHistory(e.target.checked);setAiConsent(false);}}/><span><b>Incluir los últimos mensajes de esta sesión</b><small>Hasta 6 mensajes, con 1000 caracteres por mensaje. Pueden contener detalles ya compartidos con la IA de reflexiones anteriores.</small></span></label>
+                  {includeHistory && <details className="pilot-share-preview"><summary>Ver exactamente los mensajes que se enviarían</summary>{messages.slice(-6).map(m=><p key={m.id}><b>{m.role==="user"?"Tú":"Guía"}:</b> {m.content.slice(0,1000)}</p>)}</details>}
+                </div>}
+                {enabled("reflection") && <div className="pilot-ai-panel">
+                  <h4>Reflexiones de mi diario (opcional)</h4>
+                  <p className="pilot-fine">Elige hasta 3 reflexiones de este perfil. Puedes revisar y editar el extracto de cada una antes de compartirlo. El texto enviado se limita a 1200 caracteres; tu diario no se modifica.</p>
+                  <div className="pilot-between"><button type="button" className="pilot-ghost" onClick={loadMemoryChoices}>{memoryEntries===null?"Abrir reflexiones locales":"Actualizar reflexiones locales"}</button>{memoryEntries!==null && <button type="button" className="pilot-ghost" onClick={()=>{setMemoryEntries(null);setSelectedMemories([]);setAiConsent(false);}}>Ocultar y quitar selección</button>}</div>
+                  {memoryError && <p role="alert" className="pilot-error">{memoryError}</p>}
+                  {memoryEntries!==null && <div className="pilot-memory-list">
+                    <p className="pilot-fine" aria-live="polite">{selectedMemories.length} de 3 seleccionadas. {memoryEntries.length===0?"No hay reflexiones guardadas.":""}</p>
+                    {memoryEntries.map(entry=>{
+                      const selected=selectedMemories.find(m=>m.id===entry.id);
+                      const source=memoryExcerpt(entry);
+                      return <div key={entry.id} className="pilot-memory-item"><label className="pilot-oracle-choice"><input type="checkbox" checked={!!selected} disabled={!selected && selectedMemories.length>=3} onChange={()=>toggleMemory(entry)}/><span><b>{displayMemoryDate(entry.createdAt)}</b><small>{source.slice(0,150)}{source.length>150?"…":""}</small></span></label>
+                        {selected && <div className="pilot-memory-edit"><label className="pilot-label" htmlFor={"memory-"+entry.id}>Extracto exacto para compartir ({selected.text.length}/1200)</label><textarea id={"memory-"+entry.id} className="pilot-input" rows={4} maxLength={1200} value={selected.text} onChange={e=>{setAiConsent(false);setSelectedMemories(old=>old.map(m=>m.id===entry.id?{...m,text:e.target.value}:m));}}/><p className="pilot-fine">Puedes quitar cualquier dato que no quieras enviar. Un extracto vacío se omite.</p></div>}
+                      </div>;
+                    })}
+                  </div>}
+                </div>}
+                <label className="pilot-oracle-choice pilot-consent"><input type="checkbox" checked={aiConsent} onChange={e=>setAiConsent(e.target.checked)}/><span>Autorizo el envío de mi pregunta y únicamente los mensajes y extractos que he escogido para esta consulta mediante Vercel AI Gateway y el modelo generativo. Entiendo que esta autorización no se guarda ni se aplica a la siguiente consulta.</span></label>
+              </fieldset> : <p className="pilot-fine"><ShieldCheck size={15}/> Al enviar, solo la pregunta y preferencias de contexto lunar pasan al servidor de esta demo para generar una guía; no se guarda en tu diario ni se comparte con una IA externa. No escribas datos sensibles.</p>}
+              <button className="pilot-primary" type="submit" disabled={!question.trim()||answerLoading||(oracleMode==="ai"&&(!capabilities?.aiAvailable||!aiConsent||(capabilities.pilotCodeRequired&&!pilotCode.trim())))}>{answerLoading?"Preparando orientación…":oracleMode==="ai"?"Enviar consulta autorizada a IA":"Explorar mi pregunta"} <ArrowRight size={16}/></button>
+            </form>
+          </Card>
         </section>}
 
         {enabled("tarot") && <section id="tarot" className="pilot-shell pilot-section"><div className="pilot-section-heading"><div><p className="pilot-eyebrow"><Sparkles size={16}/> MÓDULO DE TAROT</p><h2>Un arcano como espejo</h2><p className="pilot-muted">Elige conscientemente un arquetipo y una pregunta. No es una tirada aleatoria, ni una predicción o una certeza sobre otra persona.</p></div></div>
