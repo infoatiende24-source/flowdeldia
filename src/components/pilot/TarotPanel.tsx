@@ -1,7 +1,8 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { ARCANA, TAROT_THEMES, drawArcana, selectArcano, themeDetails, positionDetails, reflectionText, type Arcano, type TarotMode, type TarotCount, type TarotTheme } from "@/lib/tarot-deck";
+import { ARCANA, TAROT_THEMES, drawArcana, selectArcano, themeDetails, positionDetails, reflectionText, integratedReading, type Arcano, type TarotMode, type TarotCount, type TarotTheme } from "@/lib/tarot-deck";
+import { aprendizImage } from "@/lib/tarot-aprendiz-images";
 import "./tarot-panel.css";
 
 type Setup = { mode: TarotMode; count: TarotCount; theme: TarotTheme; intention: string };
@@ -9,7 +10,9 @@ type Reading = Setup & { cards: number[]; revealed: number; phase: "choose" | "r
 type TarotPanelProps = { onReflect?: (text: string) => void; onAsk?: (text: string) => void };
 
 function ArcanoArt({ card, back = false }: { card?: Arcano; back?: boolean }) {
-  // Original geometric symbols, not an image of any commercial tarot deck.
+  const [failed,setFailed]=useState(false);
+  const image=card && aprendizImage(card.id);
+  if (!back && image && !failed) return <div className="tp-original"><img src={image} alt={card.name + " · Tarot del Aprendiz"} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/></div>;
   const i = card?.id ?? 0;
   return (
     <div className={"tp-art" + (back ? " tp-art-back" : "")} aria-hidden="true">
@@ -44,10 +47,15 @@ export default function TarotPanel({ onReflect, onAsk }: TarotPanelProps) {
   const [setup, setSetup] = useState<Setup>({ mode: "random", count: 1, theme: "general", intention: "" });
   const [reading, setReading] = useState<Reading | null>(null);
   const [notice, setNotice] = useState("");
+  const [family,setFamily]=useState("all");
+  const [cardSearch,setCardSearch]=useState("");
+  const normalize=(text:string)=>text.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  const visibleCards=ARCANA.filter(card=>(family==="all"||(family==="major"?card.id<22:card.name.endsWith(family))) && normalize(card.name).includes(normalize(cardSearch.trim())));
   const headingRef = useRef<HTMLHeadingElement>(null);
   const theme = themeDetails(reading?.theme ?? setup.theme);
   const stage = reading ? (reading.phase === "choose" ? 2 : 3) : 1;
   const complete = !!reading && reading.phase === "reveal" && reading.revealed === reading.count;
+  const interpretation=complete&&reading?integratedReading(reading.cards,reading.theme):null;
 
   function moveFocus() {
     // Programmatic focus announces the next step to keyboard and screen-reader users.
@@ -55,6 +63,7 @@ export default function TarotPanel({ onReflect, onAsk }: TarotPanelProps) {
   }
   function prepare() {
     const clean = { ...setup, intention: setup.intention.trim() };
+    setFamily("all");setCardSearch("");
     setReading({ ...clean, cards: setup.mode === "random" ? drawArcana(setup.count) : [], revealed: 0, phase: setup.mode === "random" ? "reveal" : "choose" });
     setNotice("");
     moveFocus();
@@ -86,9 +95,9 @@ export default function TarotPanel({ onReflect, onAsk }: TarotPanelProps) {
   return (
     <section className="tp-panel" aria-labelledby={titleId}>
       <div className="tp-intro">
-        <span className="tp-kicker">TAROT EVOLUTIVO · 22 ARCANOS MAYORES</span>
-        <h2 id={titleId}>Un espejo para comprender</h2>
-        <p>Elige una intención, descubre arcanos y explora qué significan para ti. Esta experiencia propone preguntas para reflexionar; no anuncia el futuro ni ofrece certezas sobre otras personas.</p>
+        <span className="tp-kicker">TAROT DEL APRENDIZ · 78 ARCANOS</span>
+        <h2 id={titleId}>Una lectura, tres miradas</h2>
+        <p>Formula tu pregunta y revela las cartas originales de Toni Real. Explora una tendencia predictiva simbólica, una mirada evolutiva y una reflexión de autocuidado, sin convertir las posibilidades en certezas.</p>
       </div>
       <ol className="tp-steps" aria-label="Pasos de la lectura">
         <li aria-current={stage === 1 ? "step" : undefined} className={stage >= 1 ? "tp-step-active" : ""}><span>1</span> Intención</li>
@@ -109,24 +118,25 @@ export default function TarotPanel({ onReflect, onAsk }: TarotPanelProps) {
             <label className="tp-field tp-intention">
               <span>Intención o pregunta <small>opcional</small></span>
               <textarea rows={2} maxLength={280} value={setup.intention} placeholder="Por ejemplo, ¿qué puedo cuidar en este momento?" onChange={event => setSetup(old => ({ ...old, intention: event.target.value }))}/>
-              <small>Tu texto se queda en esta página mientras dura la lectura; evita datos íntimos o de terceras personas.</small>
+              <small>Tu texto no se envía al hacer la tirada. Si eliges personalizarla, podrás revisar la pregunta antes de autorizar su envío. Evita datos íntimos y de terceros.</small>
             </label>
           </div>
           <fieldset className="tp-choices">
             <legend>¿Cómo quieres elegir las cartas?</legend>
             <label className="tp-choice">
               <input type="radio" name={modeName} checked={setup.mode === "random"} onChange={() => setSetup(old => ({ ...old, mode: "random" }))}/>
-              <span><strong>Al azar</strong><small>La aplicación baraja los 22 arcanos y selecciona sin repetir. No es un mensaje del destino.</small></span>
+              <span><strong>Al azar</strong><small>La aplicación baraja los 78 arcanos y selecciona sin repetir. No es un mensaje del destino.</small></span>
             </label>
             <label className="tp-choice">
               <input type="radio" name={modeName} checked={setup.mode === "conscious"} onChange={() => setSetup(old => ({ ...old, mode: "conscious" }))}/>
-              <span><strong>Elección consciente</strong><small>Escoges el arcano por su nombre y símbolo. Aquí no interviene el azar.</small></span>
+              <span><strong>Elección consciente</strong><small>Escoges el arcano por su nombre e ilustración. Aquí no interviene el azar.</small></span>
             </label>
           </fieldset>
           <fieldset className="tp-choices">
             <legend>¿Cuántas cartas?</legend>
             <label className="tp-choice"><input type="radio" name={countName} checked={setup.count === 1} onChange={() => setSetup(old => ({ ...old, count: 1 }))}/><span><strong>Una carta</strong><small>Un tema para mirar con atención.</small></span></label>
-            <label className="tp-choice"><input type="radio" name={countName} checked={setup.count === 3} onChange={() => setSetup(old => ({ ...old, count: 3 }))}/><span><strong>Tres cartas</strong><small>Observar · Comprender · Elegir.</small></span></label>
+            <label className="tp-choice"><input type="radio" name={countName} checked={setup.count === 2} onChange={() => setSetup(old => ({ ...old, count: 2 }))}/><span><strong>Dos cartas</strong><small>Situación actual y tendencia posible.</small></span></label>
+            <label className="tp-choice"><input type="radio" name={countName} checked={setup.count === 3} onChange={() => setSetup(old => ({ ...old, count: 3 }))}/><span><strong>Tres cartas</strong><small>Situación · Aprendizaje · Dirección.</small></span></label>
           </fieldset>
           <div className="tp-context"><strong>{theme.name}</strong><p>{theme.cue}</p></div>
           <button type="button" className="tp-primary" onClick={prepare}>{setup.mode === "random" ? "Barajar y preparar mi lectura" : "Elegir mis arcanos"} <span aria-hidden="true">→</span></button>
@@ -137,7 +147,7 @@ export default function TarotPanel({ onReflect, onAsk }: TarotPanelProps) {
         <div className="tp-surface">
           <div className="tp-reading-header">
             <div className="tp-badges">
-              <span>{reading.mode === "random" ? "Selección aleatoria" : "Selección consciente"}</span><span>{reading.count === 1 ? "1 arcano" : "3 arcanos"}</span><span>{theme.name}</span>
+              <span>{reading.mode === "random" ? "Selección aleatoria" : "Selección consciente"}</span><span>{reading.count === 1 ? "1 arcano" : reading.count+" arcanos"}</span><span>{theme.name}</span>
             </div>
             <button type="button" className="tp-secondary" onClick={restart}>Empezar nueva lectura</button>
           </div>
@@ -145,11 +155,14 @@ export default function TarotPanel({ onReflect, onAsk }: TarotPanelProps) {
 
           {reading.phase === "choose" && (
             <>
-              <h3 ref={headingRef} tabIndex={-1}>Escoge {reading.count === 1 ? "un arcano" : "tres arcanos"}</h3>
+              <h3 ref={headingRef} tabIndex={-1}>Escoge {reading.count === 1 ? "un arcano" : reading.count+" arcanos"}</h3>
               <p>El orden en que los selecciones determina su posición. Puedes desmarcar una carta antes de confirmar.</p>
               <p className="tp-counter" role="status">{reading.cards.length} de {reading.count} seleccionados.</p>
-              <div className="tp-deck" aria-label="Arcanos mayores">
-                {ARCANA.map(card => {
+              <div className="tp-filter"><label className="tp-field"><span>Familia de cartas</span><select value={family} onChange={e=>setFamily(e.target.value)}><option value="all">Todos los arcanos</option><option value="major">Arcanos mayores</option>{["Bastos","Copas","Espadas","Oros"].map(suit=><option key={suit} value={suit}>{suit}</option>)}</select></label><label className="tp-field"><span>Buscar por nombre</span><input value={cardSearch} onChange={e=>setCardSearch(e.target.value)} placeholder="Ej. El Mago, de Copas"/></label></div>
+              {reading.cards.length>0&&<p className="tp-fine">Seleccionadas: {reading.cards.map(id=>ARCANA[id].name).join(" · ")}</p>}
+              {visibleCards.length===0&&<p>No hay cartas que coincidan con el filtro.</p>}
+              <div className="tp-deck" aria-label="Cartas del Tarot del Aprendiz">
+                {visibleCards.map(card => {
                   const order = reading.cards.indexOf(card.id);
                   const chosen = order !== -1;
                   return <button key={card.id} type="button" className={"tp-card-select" + (chosen ? " tp-selected" : "")} aria-pressed={chosen} disabled={!chosen && reading.cards.length >= reading.count} onClick={() => toggleCard(card.id)}>
@@ -165,7 +178,7 @@ export default function TarotPanel({ onReflect, onAsk }: TarotPanelProps) {
             <>
               <h3 ref={headingRef} tabIndex={-1}>Revela {reading.count === 1 ? "tu arcano" : "tus arcanos, uno a uno"}</h3>
               <p>{reading.mode === "random" ? "Las cartas ya se han seleccionado al azar, sin repetir. No cambiaremos la tirada al revelarlas." : "Estas son las cartas que has decidido conscientemente explorar."}</p>
-              <div className={"tp-spread" + (reading.count === 1 ? " tp-spread-single" : "")}>
+              <div className={"tp-spread" + (reading.count === 1 ? " tp-spread-single" : reading.count===2?" tp-spread-double":"")}>
                 {reading.cards.map((id, index) => {
                   const card = ARCANA.find(item => item.id === id);
                   if (!card) return null;
@@ -176,7 +189,7 @@ export default function TarotPanel({ onReflect, onAsk }: TarotPanelProps) {
                     {revealed ? <>
                       <ArcanoArt card={card}/><span className="tp-keyword">{card.keyword} · {card.numeral}</span>
                       <h5>{card.name}</h5><p>{card.meaning}</p>
-                      <div className="tp-question"><strong>Para observarte</strong><p>{position.cue}</p><p>{card.question}</p></div>
+                      
                     </> : <>
                       <ArcanoArt back/><p className="tp-covered-text">Carta preparada</p>
                       <button type="button" className="tp-secondary tp-reveal-button" disabled={index !== reading.revealed} onClick={revealNext}>{index === reading.revealed ? "Revelar carta" : "Revela la anterior primero"}</button>
@@ -185,15 +198,16 @@ export default function TarotPanel({ onReflect, onAsk }: TarotPanelProps) {
                 })}
               </div>
               <p className="tp-counter" role="status">{reading.revealed} de {reading.count} cartas reveladas.</p>
-              {complete && (
+              {complete && interpretation && (
                 <div className="tp-complete">
-                  <span className="tp-kicker">INTEGRAR LA EXPERIENCIA</span>
-                  <h3>Del símbolo a la vida cotidiana</h3>
-                  <p>{theme.cue}</p>
-                  <p><strong>Una acción que puedes valorar:</strong> {theme.action}</p>
-                  <p><strong>Tu pregunta final:</strong> ¿Qué significado encuentras en esta lectura y qué prefieres dejar abierto?</p>
+                  <span className="tp-kicker">LECTURA INTEGRAL · GUÍA AUTOMÁTICA</span>
+                  <h3>Respuesta esencial</h3><p>{interpretation.essential}</p>
+                  <div className="tp-reading-block"><h4>01 · Hacia dónde podría evolucionar</h4><p>{interpretation.predictive}</p></div>
+                  <div className="tp-reading-block"><h4>02 · Qué puedes aprender</h4><p>{interpretation.evolutionary}</p></div>
+                  <div className="tp-reading-block"><h4>03 · Integración y autocuidado</h4><p>{interpretation.therapeutic}</p></div>
+                  <p><strong>Tu pregunta final:</strong> {interpretation.reflection}</p>
                   {onReflect && <button type="button" className="tp-primary" onClick={sendToReflection}>Llevar a mi reflexión <span aria-hidden="true">→</span></button>}
-                  {onAsk && <button type="button" className="tp-secondary" onClick={()=>onAsk("Mi lectura simbólica ("+(reading.mode==="random"?"azar":"elección consciente")+"): "+reading.cards.map((id,i)=>positionDetails(reading.count,i).label+": "+(ARCANA.find(c=>c.id===id)?.name||"")).join("; ")+". Tema: "+theme.name+". Profundiza en lo que puedo observar y una pregunta práctica, sin hacer predicciones.")}>Explorar tirada con mi acompañante →</button>}
+                  {onAsk && <button type="button" className="tp-secondary" onClick={()=>onAsk("Mi lectura simbólica ("+(reading.mode==="random"?"azar":"elección consciente")+"): "+reading.cards.map((id,i)=>positionDetails(reading.count,i).label+": "+(ARCANA.find(c=>c.id===id)?.name||"")).join("; ")+". Tema: "+theme.name+(reading.intention?". Pregunta: "+reading.intention.slice(0,200):"")+". Integra las tres miradas en una lectura, sin certezas.")}>Personalizar esta lectura con mi acompañante →</button>}
                   <p className="tp-fine">Si decides llevarla a tu diario, podrás revisar el texto antes de guardarlo.</p>
                   {notice && <p role="status" className="tp-notice">{notice}</p>}
                 </div>
@@ -202,7 +216,7 @@ export default function TarotPanel({ onReflect, onAsk }: TarotPanelProps) {
           )}
         </div>
       )}
-      <p className="tp-footer">Interpretaciones simbólicas escritas previamente · Sin IA, sin coste por consulta ni envío de tus notas a servicios externos. La lectura no sustituye tu criterio ni el asesoramiento profesional.</p>
+      <p className="tp-footer">Tarot del Aprendiz · Baraja original de Toni Real. Esta primera lectura utiliza interpretaciones estructuradas, no IA. La personalización generativa es opcional; nada de lo que escribas se envía al proveedor sin consentimiento. La mirada de autocuidado no constituye terapia clínica.</p>
     </section>
   );
 }

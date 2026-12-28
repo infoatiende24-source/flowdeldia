@@ -61,7 +61,7 @@ const MODULES: { id: ModuleId; name: string; detail: string }[] = [
   { id: "lunar", name: "Flujo lunar", detail: "Hoy y agenda semanal" },
   { id: "oracle", name: "Guía simbólica", detail: "Preguntas y orientación práctica" },
   { id: "reflection", name: "Reflexión y diario", detail: "Cinco dimensiones e historia local" },
-  { id: "tarot", name: "Tarot evolutivo", detail: "Arquetipos elegidos conscientemente" },
+  { id: "tarot", name: "Tarot evolutivo", detail: "78 arcanos · Tarot del Aprendiz" },
 ];
 const COLORS = [{ name: "Dorado", value: "#d4a24e" }, { name: "Lila", value: "#c5a5ff" }, { name: "Cobre", value: "#e5aa80" }, { name: "Verde", value: "#91c8ab" }];
 const ZONES = ["Europe/Madrid", "Atlantic/Canary", "America/Mexico_City", "America/Bogota", "America/Buenos_Aires", "America/Santiago", "America/Sao_Paulo", "UTC"];
@@ -382,7 +382,7 @@ export default function HomePage() {
 
   function discussReading(text:string,style:"astrology"|"tarot"){
     if(!enabled("oracle")||answerLoading)return;
-    setQuestion(text.slice(0,500));setQuestionStyle(style);setOracleError("");resetAIChoices(true);
+    setQuestion(text.slice(0,1000));setQuestionStyle(style);setOracleError("");resetAIChoices(true);
     setOracleMode(capabilities?.aiAvailable?"ai":localSupported?"local":"guided");
     scrollTo("oraculo");
   }
@@ -493,7 +493,7 @@ export default function HomePage() {
           </div>
           <div className="pilot-launch-grid" aria-label="Elige tu experiencia">
             {enabled("lunar")&&<button type="button" className={`pilot-launch-card ${activeView==="astrologia"?"is-active":""}`} onClick={()=>scrollTo("astrologia")}><span className="pilot-launch-icon"><Moon size={29}/></span><span className="pilot-eyebrow">01 · EXPLORAR MIS CICLOS</span><strong>Astrología personal</strong><small>Introduce tu fecha de nacimiento y explora posiciones calculadas, tu Luna y su simbolismo en la vida cotidiana.</small><span className="pilot-launch-action">Calcular y explorar <ArrowRight size={17}/></span></button>}
-            {enabled("tarot")&&<button type="button" className={`pilot-launch-card ${activeView==="tarot"?"is-active":""}`} onClick={()=>scrollTo("tarot")}><span className="pilot-launch-icon"><Sparkles size={29}/></span><span className="pilot-eyebrow">02 · ABRIR PERSPECTIVAS</span><strong>Tarot evolutivo</strong><small>Plantea una intención, elige tus cartas o realiza una tirada al azar. Revela y reflexiona sobre cada arcano.</small><span className="pilot-launch-action">Hacer una tirada <ArrowRight size={17}/></span></button>}
+            {enabled("tarot")&&<button type="button" className={`pilot-launch-card ${activeView==="tarot"?"is-active":""}`} onClick={()=>scrollTo("tarot")}><span className="pilot-launch-icon"><Sparkles size={29}/></span><span className="pilot-eyebrow">02 · ABRIR PERSPECTIVAS</span><strong>Tarot evolutivo</strong><small>Descubre la baraja original de Toni Real: una lectura predictiva simbólica, evolutiva y de autocuidado.</small><span className="pilot-launch-action">Hacer una tirada <ArrowRight size={17}/></span></button>}
             {enabled("reflection")&&<button type="button" className={`pilot-launch-card ${activeView==="reflejo"?"is-active":""}`} onClick={()=>scrollTo("reflejo")}><span className="pilot-launch-icon"><Feather size={29}/></span><span className="pilot-eyebrow">03 · ESCUCHARME</span><strong>El Reflejo</strong><small>Explora tus cinco dimensiones y escribe una reflexión. Conserva solo lo que tú decidas en tu historia.</small><span className="pilot-launch-action">Empezar mi reflexión <ArrowRight size={17}/></span></button>}
             {enabled("oracle")&&<button type="button" className={`pilot-launch-card ${activeView==="oraculo"?"is-active":""}`} onClick={()=>scrollTo("oraculo")}><span className="pilot-launch-icon"><Compass size={29}/></span><span className="pilot-eyebrow">04 · CONVERSAR</span><strong>Mi acompañante</strong><small>Plantea una inquietud y encuentra una nueva perspectiva. La IA de prueba solo aparece cuando está disponible.</small><span className="pilot-launch-action">Explorar una pregunta <ArrowRight size={17}/></span></button>}
           </div>
@@ -562,7 +562,7 @@ export default function HomePage() {
               </fieldset>
               <label className="pilot-label" htmlFor="question">Escribe una pregunta breve</label>
               {questionStyle&&<p className="pilot-fine">Contexto preparado desde {questionStyle==="tarot"?"tu tirada de tarot":"tu lectura astrológica"}. Puedes editarlo antes de autorizar la consulta. No se envía automáticamente.</p>}
-              <textarea className="pilot-input" rows={3} id="question" maxLength={500} disabled={answerLoading} value={question} onChange={e=>{setQuestion(e.target.value); setAiConsent(false);}} placeholder="Por ejemplo, ¿qué quiero cuidar en esta situación?"/>
+              <textarea className="pilot-input" rows={3} id="question" maxLength={1000} disabled={answerLoading} value={question} onChange={e=>{setQuestion(e.target.value); setAiConsent(false);}} placeholder="Por ejemplo, ¿qué quiero cuidar en esta situación?"/>
               {oracleMode !== "guided" ? <fieldset className="pilot-ai-controls" disabled={answerLoading}>
                 <legend className="pilot-label">Qué deseas compartir con la IA</legend>
                 {oracleMode==="local" ? <>
