@@ -14,13 +14,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Flujo del Día — Planifica en sintonía con la energía lunar",
-  description: "Una brújula diaria para saber qué energía está disponible y cómo aprovecharla mejor. Herramienta de planificación consciente basada en la Luna.",
-  keywords: ["luna", "fases lunares", "planificación", "bienestar", "productividad", "energía", "consciencia", "agenda"],
-  authors: [{ name: "Flujo del Día" }],
+  title: "El Reflejo · Flujo del Día | Experiencia piloto",
+  description: "Observa tu día, explora tu experiencia y conserva solo lo que elijas recordar. Demostración adaptable para profesionales.",
+  robots: { index: false, follow: false },
+  authors: [{ name: "Toni Real" }],
   openGraph: {
-    title: "Flujo del Día",
-    description: "Planifica tu día en sintonía con la energía disponible.",
+    title: "El Reflejo · Flujo del Día",
+    description: "Vive tu día. Comprende tu historia. Versión de prueba.",
     type: "website",
   },
 };

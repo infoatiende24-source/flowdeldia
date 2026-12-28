@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getWeeklyMoonData, type Hemisphere } from '@/lib/moon-calculator';
+import { DEFAULT_TIME_ZONE, getWeeklyMoonData, validateTimeZone } from '@/lib/moon-calculator';
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const hemisphere = (searchParams.get('hemisphere') === 'south' ? 'south' : 'north') as Hemisphere;
-    const data = getWeeklyMoonData(hemisphere);
-    return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } });
-  } catch (error) {
-    console.error('Error calculating weekly data:', error);
-    return NextResponse.json({ error: 'Failed to calculate weekly data' }, { status: 500 });
+    const hemisphere = searchParams.get('hemisphere') ?? 'north';
+    if(hemisphere!=='north' && hemisphere!=='south') throw new RangeError('Hemisferio no válido');
+    const timeZone=validateTimeZone(searchParams.get('timeZone') ?? DEFAULT_TIME_ZONE);
+    return NextResponse.json(getWeeklyMoonData(hemisphere,timeZone), { headers: { 'Cache-Control':'no-store' } });
+  } catch(error) {
+    if(error instanceof RangeError) return NextResponse.json({error:error.message}, {status:400});
+    return NextResponse.json({error:'No se pudieron calcular los datos semanales.'}, {status:500});
   }
 }
