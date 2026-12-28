@@ -244,30 +244,72 @@ export default function HomePage() {
       </section>}
 
       <main>
-        <section id="inicio" className="pilot-hero">
+        <section id="inicio" className="pilot-hero pilot-hero-renewed">
+          <div className="pilot-hero-atmosphere" aria-hidden="true"/>
           <div className="pilot-shell pilot-hero-inner">
             <div className="pilot-hero-copy">
-              <p className="pilot-eyebrow"><span className="pilot-dot"/> VERSIÓN DE PRUEBA · NO USES DATOS SENSIBLES</p>
-              <h1>{profile.id === "personal" ? <>Vive tu día.<br/><em>Comprende tu historia.</em></> : <>{name}<br/><em>{profile.description}</em></>}</h1>
-              <p className="pilot-intro">{profile.id === "personal" ? "Una IA que no piensa por ti. Te ayuda a descubrir cómo piensas cuando nadie piensa por ti." : "Una experiencia digital adaptable a la identidad del profesional. Acompaña sin dirigir, orienta sin condicionar."}</p>
-              <div className="pilot-hero-actions"><button className="pilot-primary" onClick={() => scrollTo(firstModule)}>Comenzar <ArrowRight size={18}/></button>{enabled("reflection") && <button className="pilot-ghost" onClick={() => scrollTo("historia")}><BookOpen size={17}/> Mi historia</button>}</div>
-              <p className="pilot-fine">Sin cuenta obligatoria. Guardas solo lo que tú eliges.</p>
+              <p className="pilot-eyebrow"><span className="pilot-dot"/> {profile.id === "personal" ? "EL REFLEJO · TU ESPACIO DE AUTOCONOCIMIENTO" : "TU ESPACIO DE AUTOCONOCIMIENTO"}</p>
+              <h1>{profile.id === "personal" ? <>Una IA que <em>no piensa por ti.</em></> : <>{name}<br/><em>{profile.description}</em></>}</h1>
+              {profile.id === "personal" && <p className="pilot-manifesto">Te ayuda a descubrir cómo piensas<br className="pilot-desktop-break"/> cuando nadie piensa por ti.</p>}
+              <p className="pilot-intro">{profile.id === "personal" ? "Un espacio para entender cómo vives, explorar lo que sientes y descubrir cómo evolucionas. La astrología simbólica, la reflexión y tu propia historia, conectadas en un mismo lugar." : "Una experiencia digital de autoconocimiento que acompaña sin dirigir y orienta sin condicionar."}</p>
+              <div className="pilot-hero-actions"><button className="pilot-primary" onClick={() => scrollTo(firstModule)}>Comienza tu experiencia <ArrowRight size={18}/></button>{enabled("reflection") && <button className="pilot-ghost" onClick={() => scrollTo("historia")}><BookOpen size={17}/> Mi historia</button>}</div>
+              <p className="pilot-fine"><ShieldCheck size={16}/> Tu historia es tuya. Tú decides qué guardar y qué borrar.</p>
+              <p className="pilot-pilot-note">Versión de prueba · guía automática sin IA generativa · no introduzcas datos sensibles.</p>
             </div>
-            <div className="pilot-hero-visual" aria-hidden="true">
-              <div className="pilot-orbit orbit-outer"/><div className="pilot-orbit orbit-mid"/><div className="pilot-orbit orbit-inner"/>
-              <div className="pilot-orbit-star star-a"/><div className="pilot-orbit-star star-b"/><div className="pilot-orbit-star star-c"/>
-              <div className="pilot-orb"><span>✦</span></div>
-              <span className="pilot-orbit-label label-top">OBSERVAR</span><span className="pilot-orbit-label label-bottom">RECORDAR · ELEGIR</span>
+            <div className="pilot-hero-visual pilot-mirror" aria-hidden="true">
+              <div className="pilot-starfield"/>
+              <svg className="pilot-mirror-art" viewBox="0 0 480 480" fill="none">
+                <defs>
+                  <radialGradient id="mirror-glow"><stop stopColor="currentColor" stopOpacity=".4"/><stop offset="1" stopColor="currentColor" stopOpacity="0"/></radialGradient>
+                  <radialGradient id="mirror-depth" cx=".35" cy=".22" r=".84"><stop stopColor="#352516"/><stop offset=".52" stopColor="#11100f"/><stop offset="1" stopColor="#080807"/></radialGradient>
+                  <linearGradient id="mirror-rim" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fff5ce"/><stop offset=".25" stopColor="currentColor"/><stop offset=".58" stopColor="#392718"/><stop offset=".82" stopColor="currentColor"/><stop offset="1" stopColor="#fff5ce"/></linearGradient>
+                  <linearGradient id="mirror-water" x1="0" y1="0" x2="0" y2="1"><stop stopColor="currentColor" stopOpacity=".64"/><stop offset="1" stopColor="currentColor" stopOpacity="0"/></linearGradient>
+                  <clipPath id="mirror-clip"><circle cx="240" cy="219" r="127"/></clipPath>
+                </defs>
+                <circle cx="240" cy="219" r="226" fill="url(#mirror-glow)" opacity=".48"/>
+                <g className="pilot-orbital-motion" stroke="currentColor">
+                  <circle cx="240" cy="219" r="200" strokeOpacity=".2" strokeDasharray="1 9"/>
+                  <circle cx="240" cy="219" r="182" strokeOpacity=".24"/>
+                  <ellipse cx="240" cy="219" rx="211" ry="76" transform="rotate(-35 240 219)" strokeOpacity=".32"/>
+                  <ellipse cx="240" cy="219" rx="211" ry="76" transform="rotate(35 240 219)" strokeOpacity=".16"/>
+                  <circle cx="240" cy="19" r="4" fill="currentColor"/>
+                  <circle cx="440" cy="219" r="3" fill="currentColor"/>
+                  <circle cx="58" cy="219" r="2" fill="currentColor"/>
+                </g>
+                <circle cx="240" cy="219" r="146" stroke="currentColor" strokeOpacity=".35"/>
+                <circle cx="240" cy="219" r="132" stroke="url(#mirror-rim)" strokeWidth="1.5"/>
+                <circle cx="240" cy="219" r="127" fill="url(#mirror-depth)"/>
+                <g clipPath="url(#mirror-clip)">
+                  <circle cx="240" cy="189" r="86" fill="url(#mirror-glow)" opacity=".6"/>
+                  <path d="M240 129v120M180 189h120M198 147l84 84M198 231l84-84" stroke="currentColor" opacity=".32"/>
+                  <path d="M240 147l8 34 34 8-34 8-8 34-8-34-34-8 34-8 8-34Z" fill="#fff1cb" stroke="currentColor" strokeWidth="1.5"/>
+                  <path d="M108 253h264" stroke="url(#mirror-rim)" strokeWidth="1.4"/>
+                  <g stroke="url(#mirror-water)" strokeWidth="1.5" strokeLinecap="round">
+                    <path d="M156 264h168M171 275h138M190 288h100M176 300h128M201 316h78M221 331h38"/>
+                  </g>
+                  <path d="M240 256v83" stroke="url(#mirror-water)" strokeWidth="2"/>
+                  <g fill="#e9d8b5" opacity=".7"><circle cx="187" cy="130" r="1.5"/><circle cx="292" cy="143" r="1"/><circle cx="329" cy="181" r="1.5"/><circle cx="150" cy="203" r="1"/><circle cx="265" cy="110" r="1"/><circle cx="317" cy="219" r="1"/><circle cx="166" cy="164" r="1"/></g>
+                </g>
+                <path d="M240 50v20M71 219h20M389 219h20M240 368v20" stroke="currentColor" opacity=".65"/>
+                <circle cx="240" cy="87" r="3" fill="#fff2d6" className="pilot-mirror-spark"/>
+              </svg>
+              <div className="pilot-mirror-label"><span>OBSERVA</span><i/> <span>COMPRENDE</span><i/> <span>EVOLUCIONA</span></div>
+              <div className="pilot-mirror-caption">No se trata de predecir tu vida.<br/><em>Se trata de aprender a vivirla.</em></div>
             </div>
           </div>
         </section>
 
-        <div className="pilot-shell pilot-pathway" aria-label="Recorrido de la experiencia">
-          {enabled("lunar") && <a href="#hoy"><span><Moon size={21}/></span><div><b>01 · Hoy</b><small>Observa la dinámica simbólica</small></div><ChevronRight size={17}/></a>}
-          {enabled("reflection") && <a href="#reflejo"><span><Feather size={21}/></span><div><b>{enabled("lunar") ? "02" : "01"} · Explorar</b><small>Mira tu experiencia desde cinco dimensiones</small></div><ChevronRight size={17}/></a>}
-          {enabled("reflection") && <a href="#historia"><span><BookOpen size={21}/></span><div><b>{enabled("lunar") ? "03" : "02"} · Mi historia</b><small>Conserva lo que decidas recordar</small></div><ChevronRight size={17}/></a>}
-          {enabled("tarot") && <a href="#tarot"><span><Sparkles size={21}/></span><div><b>Tarot simbólico</b><small>Un arcano como espejo</small></div><ChevronRight size={17}/></a>}
-        </div>
+        <section className="pilot-shell pilot-benefits" aria-label="Qué encontrarás y qué te aporta">
+          <div className="pilot-benefits-heading"><p className="pilot-eyebrow">MÁS QUE UNA LECTURA DIARIA</p><h2>Un viaje que empieza hoy.<br/><em>Y cobra sentido con el tiempo.</em></h2></div>
+          <div className="pilot-pathway pilot-benefit-grid">
+            {enabled("lunar") && <a href="#hoy"><span><Moon size={23}/></span><div><b>Encuentra claridad para tu día</b><small>Explora tus ciclos lunares y utiliza su simbolismo para decidir qué merece tu atención.</small></div><ChevronRight size={17}/></a>}
+            {enabled("reflection") && <a href="#reflejo"><span><Feather size={23}/></span><div><b>Conócete sin juzgarte</b><small>Observa emociones, decisiones y experiencias desde cinco dimensiones de tu vida.</small></div><ChevronRight size={17}/></a>}
+            {enabled("reflection") && <a href="#historia"><span><BookOpen size={23}/></span><div><b>Conserva tu propia evolución</b><small>Guarda lo que quieras recordar. Vuelve a tus reflexiones y descubre cómo has cambiado.</small></div><ChevronRight size={17}/></a>}
+            {enabled("oracle") && <a href="#oraculo"><span><Compass size={23}/></span><div><b>Mira desde otra perspectiva</b><small>Plantea una inquietud y explórala con preguntas y orientación simbólica, sin respuestas impuestas.</small></div><ChevronRight size={17}/></a>}
+            {enabled("tarot") && <a href="#tarot"><span><Sparkles size={23}/></span><div><b>Descubre el simbolismo del tarot</b><small>Explora arquetipos como un espejo de tu propia experiencia, no como una predicción.</small></div><ChevronRight size={17}/></a>}
+          </div>
+          {enabled("reflection") && <div className="pilot-history-promise"><div className="pilot-history-timeline" aria-hidden="true"><span><i/>HOY</span><span><i/>2027</span><span><i/>2028</span><span><i/>Y MÁS ALLÁ</span></div><p><strong>Tu vida no empieza de cero cada mañana.</strong> Con cada reflexión que decidas guardar, puedes construir una memoria de tu propio camino. En esta demo, el diario se conserva solo en este navegador; no hay una cuenta ni memoria de IA entre dispositivos.</p></div>}
+        </section>
 
         {enabled("lunar") && <section className="pilot-section pilot-shell" id="hoy">
           <div className="pilot-section-heading"><div><p className="pilot-eyebrow"><Moon size={16}/> FLUJO DEL DÍA</p><h2>Tu punto de partida</h2><p className="pilot-muted">Comprende el momento antes de decidir cómo quieres vivirlo.</p></div></div>
