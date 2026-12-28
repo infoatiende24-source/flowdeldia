@@ -98,3 +98,46 @@ test('professional example styles do not pretend to be the practitioner or a tar
     if(style==='mindfulness') assert.match(data.answer,/pausa/);
   }
 });
+
+test('AI pilot fails closed without opt-in, code and configuration, and does not send local diary content',async()=>{
+  let calls=0; const oldFetch=globalThis.fetch; globalThis.fetch=async()=>{calls++;throw Error('unexpected provider')};
+  try{
+    const r=await POST(request({question:'Ejemplo de reflexión creativa',mode:'ai'})); assert.equal(r.status,400);
+    const unavailable=await POST(request({question:'Ejemplo de reflexión creativa',mode:'ai',consent:true})); assert.equal(unavailable.status,503);
+    const local=await POST(request({question:'Ejemplo de reflexión creativa',mode:'guided',memories:[{date:'2026-12-27',text:'Ficción'}]})); assert.equal(local.status,400);
+    const tooMany=await POST(request({question:'Ejemplo',mode:'ai',consent:true,memories:Array.from({length:4},()=>({date:'2026-12-27',text:'Ficción'}))})); assert.equal(tooMany.status,400);
+    const malformed=await POST(request({question:'Ejemplo',mode:'ai',consent:true,history:[{role:'system',content:'no'}]})); assert.equal(malformed.status,400);
+    const sensitive=await POST(request({question:'Un ejemplo con correo ficticio: a@example.com',mode:'ai',consent:true})); assert.equal(sensitive.status,400);
+    const crisis=await POST(request({question:'No quiero vivir',mode:'ai',consent:true})); assert.equal(crisis.status,200);assert.equal((await crisis.json()).mode,'guided');
+    assert.equal(calls,0);
+  } finally {globalThis.fetch=oldFetch}
+});
+
+test('AI route uses only consented context, calculated data, and a real provider response; mocked transport',async()=>{
+  const keys=['REFLEJO_AI_ENABLED','REFLEJO_AI_PILOT_CODE','AI_GATEWAY_API_KEY'];
+  const old=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+  const oldFetch=globalThis.fetch;
+  try{
+    Object.assign(process.env,{REFLEJO_AI_ENABLED:'1',REFLEJO_AI_PILOT_CODE:'fictitious-test-code-only',AI_GATEWAY_API_KEY:'fake-unit-test-token'});
+    const {GET}=await import('../src/app/api/oracle/route.ts');assert.equal((await (await GET()).json()).aiAvailable,true);
+    let logged=[];
+    globalThis.fetch=async(url,options)=>{
+      assert.equal(url,'https://ai-gateway.vercel.sh/v1/chat/completions');
+      const body=JSON.parse(options.body);logged.push(body);
+      assert.equal(body.model,'google/gemini-2.5-flash-lite');assert.ok(body.providerOptions.gateway.disallowPromptTraining);
+      assert.match(body.messages[0].content,/Astronomy Engine/);
+      assert.match(body.messages[0].content,/no hay carta natal/);
+      const content=JSON.parse(body.messages[1].content);assert.equal(content.reflexionesSeleccionadas.length,1);assert.equal(content.reflexionesSeleccionadas[0].text,'Ayer probé dibujar y me gustó.');
+      assert.equal(content.historial.length,1);assert.ok(!options.body.includes('fictitious-test-code-only'));
+      return new Response(JSON.stringify({model:body.model,choices:[{message:{content:'Una respuesta ficticia del transporte simulado.'},finish_reason:'stop'}]}),{status:200,headers:{'content-type':'application/json'}});
+    };
+    const body={question:'¿Qué puedo observar en mi creatividad?',mode:'ai',consent:true,pilotCode:'fictitious-test-code-only',memories:[{date:'2026-12-27',text:'Ayer probé dibujar y me gustó.'}],history:[{role:'user',content:'Quiero explorar'}],style:'astrology'};
+    const bad=await POST(request({...body,pilotCode:'wrong-code'}));assert.equal(bad.status,403);assert.equal(logged.length,0);
+    const success=await POST(request(body));assert.equal(success.status,200);
+    const data=await success.json();assert.equal(data.mode,'ai');assert.equal(data.memoriesUsed,1);assert.equal(data.model,'google/gemini-2.5-flash-lite');assert.equal(logged.length,1);
+    globalThis.fetch=async()=>new Response(JSON.stringify({error:'fake provider error'}),{status:402});
+    const fail=await POST(request(body));assert.equal(fail.status,503);assert.equal((await fail.json()).mode,undefined);
+    globalThis.fetch=async()=>new Response(JSON.stringify({model:'google/gemini-2.5-flash-lite',choices:[{message:{content:'Incomplete'},finish_reason:'length'}]}),{status:200});
+    const truncated=await POST(request(body));assert.equal(truncated.status,503);
+  } finally {globalThis.fetch=oldFetch;for(const k of keys){if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k]}}
+});

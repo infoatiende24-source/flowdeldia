@@ -62,3 +62,25 @@
 @keyframes pilot-orbit-turn{to{transform:rotate(360deg)}}@keyframes pilot-spark{50%{opacity:.35}}@keyframes pilot-arrival{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:850px){.pilot-hero-renewed .pilot-hero-inner{min-height:380px;gap:6px}.pilot-mirror{min-height:320px}.pilot-mirror-label{gap:6px;letter-spacing:.09em}.pilot-desktop-break{display:none}.pilot-history-promise{gap:20px}}
 @media(max-width:570px){.pilot-hero-renewed{padding:38px 0 37px}.pilot-hero-renewed .pilot-hero-inner{gap:5px}.pilot-hero-renewed h1{font-size:clamp(45px,11.5vw,63px);margin-bottom:15px}.pilot-manifesto{font-size:24px;margin-bottom:14px}.pilot-hero-renewed .pilot-intro{font-size:15px;line-height:1.55;margin-bottom:21px}.pilot-hero-renewed .pilot-eyebrow{font-size:9px;letter-spacing:.1em}.pilot-hero-renewed .pilot-primary,.pilot-hero-renewed .pilot-ghost{font-size:12px;min-height:46px;padding:11px 13px}.pilot-hero-renewed .pilot-hero-actions{gap:8px}.pilot-mirror{min-height:0;max-width:318px}.pilot-mirror-caption{font-size:16px;margin-top:12px}.pilot-mirror-label{margin-top:-17px;font-size:8px}.pilot-benefits{padding-top:27px}.pilot-benefit-grid{grid-template-columns:1fr}.pilot-benefit-grid a{min-height:0;padding:16px}.pilot-benefits-heading{margin-bottom:20px}.pilot-history-promise{grid-template-columns:1fr;gap:20px;margin-top:20px}.pilot-history-timeline{max-width:100%}}
+
+/* El Reflejo Vivo: decisiones explícitas antes de enviar contexto. */
+.pilot-oracle-mode,.pilot-ai-controls{min-width:0;border:1px solid var(--pilot-line);border-radius:13px;padding:13px;margin:14px 0}
+.pilot-oracle-mode legend,.pilot-ai-controls legend{padding:0 6px}
+.pilot-oracle-choice{display:flex;align-items:flex-start;gap:12px;padding:11px 8px;cursor:pointer;font-size:13px;line-height:1.55;color:var(--pilot-ink);overflow-wrap:anywhere}
+.pilot-oracle-choice>input{appearance:auto;width:18px;height:18px;flex-shrink:0;accent-color:var(--pilot-accent);margin-top:3px}
+.pilot-oracle-choice>span{min-width:0;display:block}
+.pilot-oracle-choice b{display:block;color:var(--pilot-ink);font-weight:600}
+.pilot-oracle-choice small{display:block;color:var(--pilot-muted);font-size:12px;margin-top:3px;white-space:pre-wrap;overflow-wrap:anywhere}
+.pilot-ai-controls{display:flex;flex-direction:column;gap:13px}
+.pilot-ai-panel,.pilot-ai-unavailable{background:#ffffff05;border:1px solid var(--pilot-line);border-radius:9px;padding:12px;min-width:0}
+.pilot-ai-panel h4{font-size:14px;color:var(--pilot-ink)}
+.pilot-memory-list{max-height:420px;overflow:auto;margin-top:10px;padding:2px}
+.pilot-memory-item+.pilot-memory-item{border-top:1px solid var(--pilot-line)}
+.pilot-memory-edit{padding:0 8px 12px}
+.pilot-share-preview{padding:8px;font-size:12px;line-height:1.5;color:var(--pilot-muted)}
+.pilot-share-preview summary{cursor:pointer;color:var(--pilot-accent);margin-bottom:8px}
+.pilot-share-preview p{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}
+.pilot-consent{background:color-mix(in srgb,var(--pilot-accent) 9%,transparent);border:1px solid color-mix(in srgb,var(--pilot-accent) 35%,transparent);border-radius:10px}
+.pilot-ai-unavailable p{font-size:13px;color:var(--pilot-muted);margin-bottom:8px}
+.pilot-ai-panel .pilot-between{flex-wrap:wrap;gap:8px}
+@media(max-width:570px){.pilot-oracle-mode,.pilot-ai-controls,.pilot-ai-panel{padding:10px}.pilot-oracle-choice{padding:9px 3px}.pilot-memory-list{max-height:360px}.pilot-ai-panel .pilot-between>button{width:100%;text-align:left;justify-content:flex-start}}
