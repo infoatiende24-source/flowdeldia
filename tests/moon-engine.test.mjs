@@ -141,3 +141,22 @@ test('AI route uses only consented context, calculated data, and a real provider
     const truncated=await POST(request(body));assert.equal(truncated.status,503);
   } finally {globalThis.fetch=oldFetch;for(const k of keys){if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k]}}
 });
+test('Groq free pilot requires explicit free tier confirmation and no fallback billing',async()=>{
+  const keys=['REFLEJO_AI_PROVIDER','REFLEJO_GROQ_FREE_CONFIRMED','REFLEJO_AI_ENABLED','REFLEJO_AI_PILOT_CODE','GROQ_API_KEY'];
+  const old=Object.fromEntries(keys.map(k=>[k,process.env[k]]));const oldFetch=globalThis.fetch;
+  try{
+    Object.assign(process.env,{REFLEJO_AI_PROVIDER:'groq',REFLEJO_AI_ENABLED:'1',REFLEJO_AI_PILOT_CODE:'only-fictional-test-code',GROQ_API_KEY:'fake-groq-unit-test-key'});
+    delete process.env.REFLEJO_GROQ_FREE_CONFIRMED;
+    const {GET}=await import('../src/app/api/oracle/route.ts');assert.equal((await (await GET()).json()).aiAvailable,false);
+    process.env.REFLEJO_GROQ_FREE_CONFIRMED='1';
+    const cap=await (await GET()).json();assert.equal(cap.aiAvailable,true);assert.equal(cap.provider,'GroqCloud');
+    let n=0;
+    globalThis.fetch=async (url,options)=>{
+      n++;assert.equal(url,'https://api.groq.com/openai/v1/chat/completions');const b=JSON.parse(options.body);assert.equal(b.model,'openai/gpt-oss-20b');assert.equal(b.include_reasoning,false);
+      assert.equal(JSON.parse(b.messages[1].content).pregunta,'¿Qué deseo explorar?');assert.ok(!options.body.includes('only-fictional-test-code'));
+      return new Response(JSON.stringify({model:b.model,choices:[{message:{content:'Respuesta simulada del transporte.'},finish_reason:'stop'}]}),{status:200,headers:{'content-type':'application/json'}});
+    };
+    const r=await POST(request({question:'¿Qué deseo explorar?',mode:'ai',consent:true,pilotCode:'only-fictional-test-code'}));
+    assert.equal(r.status,200);const data=await r.json();assert.equal(data.mode,'ai');assert.equal(data.provider,'GroqCloud');assert.equal(n,1);
+  }finally{globalThis.fetch=oldFetch;for(const k of keys){if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k]}}
+});
