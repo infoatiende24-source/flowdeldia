@@ -78,6 +78,16 @@ async function generate(question:string,style:string,moon:MoonData,ctx:Context):
   // A separately verified free-only provider; never switch to a paid provider on error.
   const key=groq?process.env.GROQ_API_KEY?.trim():(process.env.AI_GATEWAY_API_KEY||await getVercelOidcToken());
   if(!key)throw new Error('gateway-unavailable');
+  // Preflight Groq authentication and exact model availability before any user text leaves the server.
+  // This lists models only, with no prompt, diary, or history in the request.
+  if(groq){
+    const checked=await fetch('https://api.groq.com/openai/v1/models',{
+      method:'GET',headers:{Authorization:'Bearer '+key},signal:AbortSignal.timeout(6000),cache:'no-store'
+    });
+    if(!checked.ok) throw new Error('gateway-'+checked.status);
+    const catalog=await checked.json();
+    if(!Array.isArray(catalog?.data)||!catalog.data.some((item:unknown)=>typeof item==='object'&&item!==null&&'id' in item&&item.id===model))throw new Error('gateway-model-mismatch');
+  }
   const messages=[
     {role:'system',content:systemPrompt(style,moon)},
     {role:'user',content:JSON.stringify({historial:ctx.history,reflexionesSeleccionadas:ctx.memories,pregunta:question.trim()})}

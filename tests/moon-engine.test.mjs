@@ -152,13 +152,18 @@ test('Groq free pilot requires explicit free tier confirmation and no fallback b
     const cap=await (await GET()).json();assert.equal(cap.aiAvailable,true);assert.equal(cap.provider,'GroqCloud');
     let n=0;
     globalThis.fetch=async (url,options)=>{
-      n++;assert.equal(url,'https://api.groq.com/openai/v1/chat/completions');const b=JSON.parse(options.body);assert.equal(b.model,'openai/gpt-oss-20b');assert.equal(b.include_reasoning,false);
+      n++;
+      if(url==='https://api.groq.com/openai/v1/models'){
+        assert.equal(options.method,'GET');assert.equal(options.body,undefined);
+        return new Response(JSON.stringify({data:[{id:'openai/gpt-oss-20b'}]}),{status:200});
+      }
+      assert.equal(url,'https://api.groq.com/openai/v1/chat/completions');const b=JSON.parse(options.body);assert.equal(b.model,'openai/gpt-oss-20b');assert.equal(b.include_reasoning,false);
       assert.equal(JSON.parse(b.messages[1].content).pregunta,'¿Qué deseo explorar?');assert.ok(!options.body.includes('only-fictional-test-code'));
       return new Response(JSON.stringify({model:b.model,choices:[{message:{content:'Respuesta simulada del transporte.'},finish_reason:'stop'}]}),{status:200,headers:{'content-type':'application/json'}});
     };
     const r=await POST(request({question:'¿Qué deseo explorar?',mode:'ai',consent:true,pilotCode:'only-fictional-test-code'}));
-    assert.equal(r.status,200);const data=await r.json();assert.equal(data.mode,'ai');assert.equal(data.provider,'GroqCloud');assert.equal(n,1);
-    globalThis.fetch=async()=>new Response(JSON.stringify({error:{message:'FAKE_SECRET_DO_NOT_ECHO'}}),{status:401});
+    assert.equal(r.status,200);const data=await r.json();assert.equal(data.mode,'ai');assert.equal(data.provider,'GroqCloud');assert.equal(n,2);
+    globalThis.fetch=async(url,options)=>{assert.equal(url,'https://api.groq.com/openai/v1/models');assert.equal(options.body,undefined);return new Response(JSON.stringify({error:{message:'FAKE_SECRET_DO_NOT_ECHO'}}),{status:401});};
     const rejected=await POST(request({question:'Prueba ficticia',mode:'ai',consent:true,pilotCode:'only-fictional-test-code'}));
     assert.equal(rejected.status,503);const safe=await rejected.json();assert.match(safe.error,/autenticarse/);assert.doesNotMatch(safe.error,/FAKE_SECRET/);
 
